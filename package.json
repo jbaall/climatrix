@@ -1,0 +1,15 @@
+{
+  "name": "raoued-climrisk",
+  "private": true,
+  "description": "Raoued-ClimRisk static site and Netlify functions",
+  "scripts": {
+    "test": "node --test engine.test.js",
+    "start": "npx serve ."
+  },
+  "dependencies": {
+    "@netlify/blobs": "^8.2.0"
+  },
+  "devDependencies": {
+    "serve": "^14.2.8"
+  }
+}

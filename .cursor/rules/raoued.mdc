@@ -1,0 +1,12 @@
+---
+description: Raoued-ClimRisk project rules
+alwaysApply: true
+---
+- Static site, no build step unless a task says so. Plain JS, no frameworks, no new dependencies unless the task allows it (CDN only).
+- UI text is French. Code and comments in English.
+- Never put user/data strings into innerHTML without esc().
+- Never expose secrets in client code (no Telegram token). Secrets live in Netlify env vars.
+- Alert rules and thresholds are defined in CURSOR_BRIEF.md section 5: do not change them.
+- Keep the zone names exactly: Enkhilet, Jaafar, Raoued Plage, Sidi Amor / Sebkha, Cité El Ghazala, Hessiane, Borj Touil.
+- Make minimal edits. Do not reformat unrelated code. Show diffs. One task per change.
+- Simulated values must always be visibly marked as simulation.

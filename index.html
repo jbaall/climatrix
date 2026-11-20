@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Climatrix — Risques climatiques à Raoued</title>
+<meta name="description" content="Climatrix, WebGIS des risques d’inondation et d’îlots de chaleur à Raoued, avec météo en direct et alertes.">
+<meta name="theme-color" content="#0284c7">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="assets/climatrix-mark.png">
+<script>
+/* Resolve the colour theme before first paint (no flash). */
+(function () {
+  try {
+    var m = localStorage.getItem("rcr_theme") || "auto";
+    var d = m === "dark" || (m === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+    document.documentElement.setAttribute("data-theme", d ? "dark" : "light");
+    document.documentElement.setAttribute("data-tm", m);
+  } catch (e) {}
+})();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Cairo:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#main" data-i18n="nav.skip">Aller au contenu</a>
+<div class="bg" aria-hidden="true"></div>
+<div id="tip" role="tooltip"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<div id="app">
+<header class="topbar clay">
+  <button type="button" class="iconbtn menu-toggle" id="nav-toggle" aria-label="Ouvrir la navigation" aria-expanded="false" aria-controls="nav-drawer" data-i18n-aria="nav.openMenu">
+    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+  </button>
+  <button type="button" class="brand" id="brand" aria-label="Climatrix">
+    <img class="brand-mark" src="assets/climatrix-mark.png" alt="">
+    <span class="brand-txt"><img class="brand-wordmark" src="assets/climatrix-wordmark.png" alt="Climatrix"><small data-i18n="nav.tagline">WebGIS · Aide à la décision</small></span>
+  </button>
+
+  <div class="tools">
+    <button type="button" class="live" id="livep" data-st="load"><i></i><span id="livet">…</span></button>
+    <select id="lang" data-i18n-aria="nav.lang" aria-label="Langue">
+      <option value="fr">FR</option><option value="en">EN</option><option value="ar">AR</option>
+    </select>
+    <select id="role" data-i18n-aria="nav.role" aria-label="Profil">
+      <option value="CITOYEN" data-i18n="nav.citizen">Citoyen</option>
+      <option value="MUNICIPALITE" data-i18n="nav.muni">Municipalité</option>
+      <option value="PROTECTION_CIVILE" data-i18n="nav.pc">Protection Civile / Police</option>
+      <option value="SOCIETE_CIVILE" data-i18n="nav.civil">Société Civile</option>
+    </select>
+    <button type="button" class="iconbtn" id="theme" data-i18n-aria="nav.theme" aria-label="Thème">
+      <svg class="ico t-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16a8 8 0 0 0 0-16z" fill="currentColor"/></svg>
+      <svg class="ico t-light" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      <svg class="ico t-dark" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4 6.5 6.5 0 0 0 20 14.5z"/></svg>
+    </button>
+    <button type="button" class="btn red crbtn" id="crbtn" data-i18n-aria="nav.crisisShort" aria-label="Simulation de crise" aria-expanded="false" aria-controls="crisis"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17v.5"/></svg><span data-i18n="nav.crisisShort">Simulation de crise</span></button>
+  </div>
+</header>
+
+<button type="button" class="nav-scrim" id="nav-scrim" aria-label="Fermer la navigation" data-i18n-aria="nav.closeMenu" hidden></button>
+<aside class="nav-drawer clay" id="nav-drawer" aria-hidden="true" inert>
+  <div class="nav-drawer-head">
+    <strong data-i18n="nav.menu">Navigation</strong>
+    <button type="button" class="iconbtn" id="nav-close" aria-label="Fermer la navigation" data-i18n-aria="nav.closeMenu">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+    </button>
+  </div>
+  <nav class="tabs" aria-label="Navigation" data-i18n-aria="nav.menu">
+    <button type="button" class="tab on" data-v="home" aria-current="page"><svg class="ico" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span class="ll" data-i18n="nav.home">Accueil</span><span class="ls" data-i18n="nav.s.home">Accueil</span></button>
+    <button type="button" class="tab" data-v="map"><svg class="ico" viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg><span class="ll" data-i18n="nav.map">Carte Interactive</span><span class="ls" data-i18n="nav.s.map">Carte</span></button>
+    <button type="button" class="tab" data-v="met"><svg class="ico" viewBox="0 0 24 24"><path d="M7 15a4 4 0 1 1 .9-7.9A5.5 5.5 0 0 1 18.5 9 3.5 3.5 0 0 1 18 16H7"/><path d="M8 19l-1 2M12 19l-1 2M16 19l-1 2"/></svg><span class="ll" data-i18n="nav.weather">Météo &amp; Alertes</span><span class="ls" data-i18n="nav.s.weather">Météo</span><i class="tdot" id="tdot" hidden></i></button>
+    <button type="button" class="tab" data-v="his"><svg class="ico" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg><span class="ll" data-i18n="nav.history">Historique</span><span class="ls" data-i18n="nav.s.history">Historique</span></button>
+    <button type="button" class="tab" data-v="ada"><svg class="ico" viewBox="0 0 24 24"><path d="M5 21c0-9 5-15 16-16-1 11-7 16-16 16z"/><path d="M5 21 14 12"/></svg><span class="ll" data-i18n="nav.adapt">Adaptation Climatique</span><span class="ls" data-i18n="nav.s.adapt">Adaptation</span></button>
+    <button type="button" class="tab" data-v="sds"><svg class="ico" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M2 20h20"/></svg><span class="ll" data-i18n="nav.sdss">Tableau de Bord SDSS</span><span class="ls" data-i18n="nav.s.sdss">SDSS</span></button>
+  </nav>
+</aside>
+
+<div id="simb" role="alert"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17v.5"/></svg><span data-i18n="sim.banner">⚠ Mode simulation actif : ces valeurs sont fictives, pas des mesures.</span> <button type="button" class="btn sm" id="simx" data-i18n="sim.back">Revenir au direct</button></div>
+
+<main id="main" tabindex="-1">
+<!-- ============ ACCUEIL ============ -->
+<section class="view on" id="v-home">
+  <div class="hero clay">
+    <div class="hero-txt">
+      <span class="eyebrow" data-i18n="home.badge">Commune de Raoued · Gouvernorat de l’Ariana</span>
+      <h1 data-i18n="home.title">Anticiper les inondations et les îlots de chaleur à Raoued</h1>
+      <p class="lead" data-i18n="home.lead">Climatrix croise la susceptibilité spatiale (cartes de risque en 5 classes) avec la météo en temps réel pour alerter chaque acteur — municipalité, protection civile, société civile, citoyens — et orienter les investissements d’adaptation.</p>
+      <div class="cta">
+        <button type="button" class="btn lg" id="hgo" data-i18n="home.map">Ouvrir la carte →</button>
+        <button type="button" class="btn ghost lg" id="hsd" data-i18n="home.dash">Tableau de bord</button>
+        <button type="button" class="btn gr lg" id="hjb" data-i18n="home.jury">▶ Scénario guidé</button>
+      </div>
+    </div>
+    <aside class="now" id="now" aria-live="polite"></aside>
+  </div>
+  <div class="kpis" id="kpis"></div>
+
+  <h2 class="sec" data-i18n="home.method">Comment l’alerte est calculée</h2>
+  <div class="method">
+    <div class="clay mstep"><span class="mi" style="--c:#0ea5e9">1</span><div><h4 data-i18n="home.m1">Susceptibilité</h4><p class="mu" data-i18n="home.m1b">Classe 1 à 5 par zone (inondation, îlot de chaleur), issue de l’analyse SIG multicritère.</p></div></div>
+    <span class="mop" aria-hidden="true">×</span>
+    <div class="clay mstep"><span class="mi" style="--c:#f97316">2</span><div><h4 data-i18n="home.m2">Météo prévue</h4><p class="mu" data-i18n="home.m2b">Coefficient 0 à 4 selon le cumul de pluie sur 24 h et la température maximale prévue.</p></div></div>
+    <span class="mop" aria-hidden="true">=</span>
+    <div class="clay mstep"><span class="mi" style="--c:#ef4444">3</span><div><h4 data-i18n="home.m3">Niveau d’alerte</h4><p class="mu" data-i18n="home.m3b">Score = classe × coefficient : ≥ 12 alerte rouge, 8–11 orange, 6–7 vigilance jaune.</p></div></div>
+  </div>
+
+  <div class="steps">
+    <button type="button" class="clay stp card" data-go="map"><h4 data-i18n="home.s1">Explorez la carte</h4><span class="mu" data-i18n="home.s1b">Partez de la Tunisie, entrez dans Raoued et basculez entre inondation, îlots de chaleur et multi-risques.</span></button>
+    <button type="button" class="clay stp card" data-go="map"><h4 data-i18n="home.s2">Ouvrez la fiche d’une zone</h4><span class="mu" data-i18n="home.s2b">Diagnostic, niveau de danger actuel et mesures d’adaptation propres à chaque quartier.</span></button>
+    <button type="button" class="clay stp card" data-go="met"><h4 data-i18n="home.s3">Suivez météo et alertes</h4><span class="mu" data-i18n="home.s3b">Messages personnalisés pour la municipalité, la protection civile, la société civile et les citoyens.</span></button>
+    <button type="button" class="clay stp card" data-go="sds"><h4 data-i18n="home.s4">Décidez avec le SDSS</h4><span class="mu" data-i18n="home.s4b">Classement IMR, filtres multicritères et fiche d’intervention prioritaire pour le conseil municipal.</span></button>
+  </div>
+</section>
+
+<!-- ============ CARTE ============ -->
+<section class="view" id="v-map">
+<div id="comm" class="tn">
+  <div id="map"><div class="mapload"><span class="spin"></span><span data-i18n="map.loading">Chargement de la carte…</span></div></div>
+  <div class="ncard clay" id="ncard">
+    <h3 data-i18n="map.tnTitle">🇹🇳 République Tunisienne</h3>
+    <p class="mu" data-i18n="map.tnBody">Cliquez sur le repère rouge ou sur le bouton pour entrer dans la commune de Raoued (gouvernorat de l’Ariana, Grand Tunis).</p>
+    <button type="button" class="btn" id="go" data-i18n="map.enter">Entrer dans Raoued →</button>
+  </div>
+  <div class="mc">
+    <button type="button" id="zi" data-i18n-aria="map.zoomIn" aria-label="Zoom avant">+</button>
+    <button type="button" id="zo" data-i18n-aria="map.zoomOut" aria-label="Zoom arrière">−</button>
+    <button type="button" id="zh" data-i18n-aria="map.fit" aria-label="Vue commune">⌂</button>
+    <div class="clay north" data-i18n-aria="map.north" aria-label="Nord" role="img">▲<br>N</div>
+  </div>
+  <div class="mstat clay"><span id="cxy">36.9300 N · 10.1800 E</span></div>
+  <div class="hint clay" id="hint" data-i18n="map.hint">👆 Cliquez sur une zone pour ouvrir sa fiche · glissez pour déplacer · molette pour zoomer</div>
+  <div class="risk-hud clay" id="risk-hud" aria-label="Indications cartographiques">
+    <div class="risk-hud-head"><b id="risk-hud-title">Indications</b><span class="risk-status" id="risk-status">Provisoire</span></div>
+    <div class="risk-scale" id="risk-scale"></div>
+    <div class="risk-source" id="risk-source">Source : fichier GeoJSON chargé</div>
+  </div>
+  <div class="dock clay">
+    <div class="dhead">
+      <button type="button" class="btn ghost sm" id="bk" data-i18n="map.back">← Tunisie</button>
+      <button type="button" class="iconbtn" id="dtog" data-i18n-aria="map.dock" aria-label="Panneau de la carte" aria-expanded="true"><svg class="ico" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+    </div>
+    <div class="dbody">
+      <div class="search"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="q" list="zl" data-i18n-ph="map.search" placeholder="Rechercher une zone…" autocomplete="off" data-i18n-aria="map.search" aria-label="Rechercher une zone"></div>
+      <datalist id="zl"></datalist>
+      <h4 data-i18n="map.byLevel">Zones par niveau d’alerte (Inond. · ICU)</h4>
+      <div id="zlist" role="listbox" data-i18n-aria="map.byLevel" aria-label="Zones par niveau d’alerte"></div>
+      <h4 data-i18n="map.layer">Couche</h4>
+      <div class="seg" id="layers"><button type="button" data-l="f" class="on" data-i18n="map.flood">Inondation</button><button type="button" data-l="u" data-i18n="map.heat">Îlots de chaleur</button><button type="button" data-l="m" data-i18n="map.multi">Multi-risques</button><button type="button" data-l="e" data-i18n="map.assets">Enjeux urbains</button></div>
+      <h4 data-i18n="map.base">Fond de carte</h4>
+      <div class="seg s3" id="bases"><button type="button" data-b="roadmap" class="on" data-i18n="map.plan">Plan</button><button type="button" data-b="hybrid" data-i18n="map.sat">Satellite</button><button type="button" data-b="terrain" data-i18n="map.terrain">Relief</button></div>
+      <h4 class="flexh"><span data-i18n="map.opacity">Opacité</span> <span id="opv">25%</span></h4>
+      <input type="range" id="op" min="0" max="100" value="25" data-i18n-aria="map.opacity" aria-label="Opacité">
+      <h4 data-i18n="map.legend">Légende</h4>
+      <div class="lg" id="lg"></div>
+      <div class="mu" id="lgc"></div>
+      <div class="raster-note mu" id="raster-note" role="status" aria-live="polite"></div>
+      <div class="rb" id="wmini"></div>
+      <div class="dact">
+        <label class="btn ghost sm file"><span data-i18n="map.import">⬆ Importer raoued_zones.geojson</span><input type="file" id="gjf" accept=".geojson,.json,application/json" hidden></label>
+        <button type="button" class="btn ghost sm" id="reset" data-i18n="map.reset">⟲ Vue Commune</button>
+      </div>
+      <p class="mu small" data-i18n="map.kbd">Les zones de la carte se choisissent aussi dans cette liste, au clavier.</p>
+    </div>
+  </div>
+  <aside id="drawer" class="clay" aria-live="polite" inert aria-hidden="true"></aside>
+</div>
+</section>
+
+<!-- ============ METEO ============ -->
+<section class="view" id="v-met">
+  <div class="phead">
+    <div><h2 data-i18n="wx.title">Télémétrie météo — Raoued (36.9569 N, 10.1915 E)</h2><p class="mu" id="wsrc"></p></div>
+    <button type="button" class="btn ghost" id="wref" data-i18n="wx.refresh">↻ Actualiser</button>
+  </div>
+  <section class="clay device-notify" aria-labelledby="device-notify-title">
+    <div class="device-copy">
+      <h3 id="device-notify-title" data-i18n="device.title">Alertes sur votre appareil</h3>
+      <p class="mu" data-i18n="device.description">Autorisez Climatrix à afficher les alertes dans les notifications de votre appareil.</p>
+      <p class="mu small" id="device-notify-status" role="status" aria-live="polite"></p>
+    </div>
+    <div class="device-actions">
+      <button type="button" class="btn" id="device-notify-toggle" data-i18n="device.enable">Activer les notifications</button>
+      <label class="sound-toggle"><input type="checkbox" id="device-notify-sound" checked><span data-i18n="device.sound">Émettre un son pour les nouvelles alertes</span></label>
+    </div>
+  </section>
+  <div class="metrics">
+    <div class="clay metric card"><span class="mlab"><i style="--c:#f97316">🌡</i><span data-i18n="wx.temp">Température</span></span><div class="big" id="gt"></div><div class="mu" id="gtmax"></div></div>
+    <div class="clay metric card"><span class="mlab"><i style="--c:#0ea5e9">💨</i><span data-i18n="wx.wind">Vent</span></span><div class="mrow"><div class="big" id="gw"></div><svg class="compass" width="56" height="56" viewBox="-30 -30 60 60" aria-hidden="true"><circle r="26" fill="none" stroke="currentColor" stroke-opacity=".25" stroke-width="2"/><text y="-17" text-anchor="middle" font-size="8" fill="currentColor" opacity=".6">N</text><g id="arrow"><path d="M0-22L7 8 0 3-7 8z" fill="#0284c7"/></g></svg></div></div>
+    <div class="clay metric card"><span class="mlab"><i style="--c:#3b82f6">🌧</i><span data-i18n="wx.rain">Cumul de pluie sur 24 h</span></span><div class="big" id="gr"></div></div>
+    <div class="clay metric card"><span class="mlab"><i style="--c:#ef4444">⚠</i><span data-i18n="wx.alert">Alerte maximale</span></span><div id="gal" class="galert"></div></div>
+  </div>
+  <div class="clay pad">
+    <h3 data-i18n="wx.forecast">Prévision 24 h</h3>
+    <div class="chartwrap"><svg id="spark" viewBox="0 0 520 170" role="img" aria-label="Prévision"></svg></div>
+  </div>
+  <div class="clay pad">
+    <h3 data-i18n="wx.danger">Danger dynamique par zone (susceptibilité × météo)</h3>
+    <div class="tablewrap"><table id="atab"></table></div>
+    <p class="mu small" data-i18n="wx.note">Seuils du rapport : score ≥ 12 Alerte Rouge, 8–11 Alerte Orange. Le palier « Vigilance Jaune » (6–7) est un ajout de la démo.</p>
+  </div>
+</section>
+
+<!-- ============ HISTORIQUE ============ -->
+<section class="view" id="v-his">
+  <div class="phead">
+    <div><h2 data-i18n="his.title">Archive des risques &amp; interventions</h2></div>
+    <button type="button" class="btn" id="hadd" data-i18n="his.add">+ Rapport post-crise</button>
+  </div>
+  <div class="clay pad">
+    <div class="row" id="authrow" hidden>
+      <input id="authmail" type="email" data-i18n-ph="his.authPh" placeholder="E-mail municipal" autocomplete="email" data-i18n-aria="his.authPh" aria-label="E-mail municipal">
+      <button type="button" class="btn ghost" id="authbtn" data-i18n="his.authBtn">Lien magique</button>
+      <span class="mu" id="authst"></span>
+    </div>
+    <div class="filters">
+      <select id="hty" data-i18n-aria="his.type" aria-label="Type"><option value="" data-i18n="his.typeAll">Type: tous</option><option value="Inondation" data-i18n="his.flood">Inondation</option><option value="Îlot de Chaleur" data-i18n="his.heat">Îlot de Chaleur</option></select>
+      <select id="hzo" data-i18n-aria="his.zone" aria-label="Zone"><option value="" data-i18n="his.zoneAll">Zone: toutes</option></select>
+      <select id="hlv" data-i18n-aria="his.level" aria-label="Niveau"><option value="" data-i18n="his.levelAll">Niveau: tous</option><option value="Alerte Rouge" data-i18n="level.red">Alerte Rouge</option><option value="Alerte Orange" data-i18n="level.orange">Alerte Orange</option><option value="Vigilance Jaune" data-i18n="level.yellow">Vigilance Jaune</option></select>
+      <input type="date" id="hd1" data-i18n-aria="his.from" aria-label="Du">
+      <input type="date" id="hd2" data-i18n-aria="his.to" aria-label="Au">
+    </div>
+    <div class="tablewrap"><table id="htab"></table></div>
+  </div>
+</section>
+
+<!-- ============ ADAPTATION ============ -->
+<section class="view" id="v-ada">
+  <div class="phead"><div><h2 data-i18n="ada.title">Matrice d’adaptation spatialisée</h2></div></div>
+  <div class="amat" id="amat"></div>
+</section>
+
+<!-- ============ SDSS ============ -->
+<section class="view" id="v-sds">
+  <div class="sgrid">
+    <div class="clay pad card"><h3 data-i18n="sds.imr">1 · Indice Multi-Exposition (IMR = 0,55·Inond. + 0,45·ICU)</h3><p class="mu" data-i18n="sds.imrHint">Cliquez une zone pour l’ouvrir sur la carte.</p><div id="imr"></div></div>
+    <div class="clay pad card">
+      <h3 data-i18n="sds.assets">2 · Actifs urbains exposés</h3>
+      <p class="mu" data-i18n="sds.assetsHint">Barres ramenées à une échelle 0–100. Le survol affiche la valeur réelle.</p>
+      <div id="charts">
+        <div class="chartbox" dir="ltr"><canvas id="barCh"></canvas></div>
+        <div class="chartbox" dir="ltr"><canvas id="polCh"></canvas></div>
+      </div>
+      <div id="ast"></div>
+    </div>
+    <div class="clay pad card">
+      <h3 data-i18n="sds.filter">3 · Filtre multicritère</h3>
+      <label class="ck sw"><input type="checkbox" id="f1"><span data-i18n="sds.f1">Isoler Inondation ≥ 4 ET ICU ≥ 4</span></label>
+      <label class="ck sw"><input type="checkbox" id="f2"><span data-i18n="sds.f2">Zones avec écoles exposées (≥ 3)</span></label>
+      <div class="mini" id="mm"></div>
+      <div id="bud" class="budget"></div>
+    </div>
+    <div class="clay pad card">
+      <h3 data-i18n="sds.card">4 · Fiche d’intervention</h3>
+      <p class="mu" data-i18n="sds.cardHint">Exporte le classement filtré et les actions recommandées pour le conseil municipal.</p>
+      <button type="button" class="btn" id="exp" data-i18n="sds.export">Générer Fiche d’Intervention Prioritaire</button>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="foot">
+  <div><b>Climatrix</b> · <span data-i18n="footer.main">WebGIS &amp; Système d’Aide à la Décision Spatiale · Mémoire de fin d’études en Géomatique — Commune de Raoued.</span></div>
+  <div class="mu"><span id="dstat"></span><span data-i18n="footer.map">Fonds de carte : Google Maps ou OpenStreetMap / CARTO / Esri · météo : Open-Meteo, actualisée automatiquement.</span></div>
+</footer>
+</div>
+
+<aside id="crisis" class="clay" role="dialog" aria-modal="true" data-i18n-aria="sim.title" aria-label="Simulation de crise" inert aria-hidden="true">
+  <div class="chead">
+    <h3 data-i18n="sim.title">⚠ Simulation de crise</h3>
+    <button type="button" class="x" id="crx" data-i18n-aria="sim.close" aria-label="Fermer">×</button>
+  </div>
+  <div class="slider">
+    <div class="slab"><span>🌧 <span data-i18n="sim.rain">Pluie</span></span><b><span id="rv"></span> mm</b></div>
+    <input type="range" id="rain" min="0" max="90" data-i18n-aria="sim.rain" aria-label="Pluie">
+  </div>
+  <div class="slider">
+    <div class="slab"><span>🌡 <span data-i18n="sim.temp">Température</span></span><b><span id="tv"></span> °C</b></div>
+    <input type="range" id="temp" min="22" max="47" data-i18n-aria="sim.temp" aria-label="Température">
+  </div>
+  <div class="presets">
+    <button type="button" class="btn ghost sm" id="p60">⛈ <span data-i18n="sim.storm">Orage 60 mm</span></button>
+    <button type="button" class="btn ghost sm" id="p44">🔥 <span data-i18n="sim.heat">Canicule 44 °C</span></button>
+    <button type="button" class="btn ghost sm" id="p0">⟲ <span data-i18n="sim.reset">Réinitialiser</span></button>
+  </div>
+  <h4 data-i18n="nav.role">Profil</h4>
+  <div class="seg" id="roles">
+    <button type="button" data-r="CITOYEN" data-i18n="nav.citizen">Citoyen</button>
+    <button type="button" data-r="MUNICIPALITE" data-i18n="nav.muni">Municipalité</button>
+    <button type="button" data-r="PROTECTION_CIVILE" data-i18n="nav.pcShort">Prot. Civile</button>
+    <button type="button" data-r="SOCIETE_CIVILE" data-i18n="nav.civilShort">Soc. Civile</button>
+  </div>
+  <h4 data-i18n="sim.zone">Zone du citoyen</h4>
+  <select id="cz" data-i18n-aria="sim.zone" aria-label="Zone du citoyen"></select>
+  <div class="phone-inline" id="phoneinline" aria-hidden="true"></div>
+  <button type="button" class="btn gr" id="jbtn" data-i18n="sim.jury">▶ Scénario guidé complet</button>
+  <details class="tg"><summary data-i18n="sim.tg">📲 Envoyer sur Telegram</summary>
+    <input id="tgt" type="password" data-i18n-ph="sim.key" placeholder="Clé d’envoi (ALERT_KEY)" autocomplete="off" data-i18n-aria="sim.key" aria-label="Clé d’envoi">
+    <button type="button" class="btn" id="tgb" data-i18n="sim.send">Envoyer l’alerte affichée</button>
+    <p class="mu small" data-i18n="sim.note">Envoi côté serveur : le token du bot n’est jamais exposé dans le navigateur.</p>
+  </details>
+</aside>
+
+<div id="phonefloat" class="phone" aria-live="polite" aria-hidden="true">
+  <div class="scr">
+    <div class="pnotch" aria-hidden="true"></div>
+    <div class="pbar"><span id="phonetime">09:41 · Climatrix</span><span aria-hidden="true">▂▄▆ ◔</span></div>
+    <div class="papp"><img class="brand-mark sm" src="assets/climatrix-mark.png" alt=""><b>Climatrix</b></div>
+    <div id="notif"></div>
+  </div>
+</div>
+
+<div class="modal" id="mod" aria-hidden="true"><div class="clay" id="modc" role="dialog" aria-modal="true" aria-label="Fenêtre"></div></div>
+
+<script src="config.js"></script>
+<script src="engine.js"></script>
+<script src="vendor/chart.umd.min.js"></script>
+<script src="vendor/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
