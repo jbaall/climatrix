@@ -34,6 +34,7 @@ function t(key, vars) {
   if (vars) Object.keys(vars).forEach((k) => { s = s.split("{" + k + "}").join(String(vars[k])); });
   return s;
 }
+function validRole(role) { return APP_ROLES.includes(role) ? role : "CITOYEN"; }
 function tf(key, vars, fallback) {
   const v = t(key, vars);
   return v === key ? (fallback == null ? key : fallback) : v;
@@ -70,6 +71,7 @@ const S = {
   run: 0, live: true, ok: false, src: "", prevSig: "", alertSig: "", dstat: "", msg: ""
 };
 const N = { enabled: false, sound: true, lastSig: null, audio: null };
+const APP_ROLES = ["CITOYEN", "PROTECTION_CIVILE", "SOCIETE_CIVILE", "MUNICIPALITE"];
 let MX = null;              // active map adapter (Google or Leaflet)
 let CB = null, tnM = null;  // commune bounds, national Raoued marker
 let RASTER_ACTIVE = false;
@@ -77,6 +79,7 @@ const zOv = [], ovAg = [], zoneBoundaryOv = [];
 const sbkOv = [];
 let SEBKHA_RINGS = [], sbkLabel = null;
 let barChart = null, polChart = null, chartSig = "", sb = null;
+let authMode = "login";
 
 function alertTemp() { return S.live ? (S.tmax == null ? S.temp : S.tmax) : S.temp; }
 function dang(z) { return E.score(z, S.rain, alertTemp()); }
@@ -142,6 +145,106 @@ function trapFocus(root) {
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   });
 }
+function showAuth() {
+  renderAuthMode();
+  $("#auth-setup").hidden = !!sb;
+  $("#auth-status").textContent = "";
+  const modal = $("#auth-modal");
+  modal.classList.add("on");
+  modal.inert = false;
+  modal.setAttribute("aria-hidden", "false");
+  $("#auth-email").focus();
+}
+function closeAuth(restoreFocus) {
+  const modal = $("#auth-modal");
+  modal.classList.remove("on");
+  modal.inert = true;
+  modal.setAttribute("aria-hidden", "true");
+  if (restoreFocus !== false) $("#auth-open").focus();
+}
+function renderAuthMode() {
+  $("#auth-title").textContent = t(authMode === "login" ? "auth.login" : "auth.signUp");
+  $("#auth-submit").textContent = t(authMode === "login" ? "auth.login" : "auth.signUp");
+  $("#auth-mode-toggle").textContent = t(authMode === "login" ? "auth.needAccount" : "auth.haveAccount");
+  $("#auth-role-wrap").hidden = authMode !== "signup";
+  $("#auth-password").autocomplete = authMode === "login" ? "current-password" : "new-password";
+}
+function updateAuthUi() {
+  const user = S.session && S.session.user;
+  $("#auth-open").hidden = !!user;
+  $("#auth-signout").hidden = !user;
+  $("#auth-user").hidden = !user;
+  $("#auth-user").textContent = user ? user.email || "" : "";
+  $("#nav-dashboard").hidden = !user;
+  if (!user && $("#v-dash").classList.contains("on")) goTab("home");
+  if (user) S.role = validRole(user.user_metadata && user.user_metadata.dashboard_role);
+  $("#dashboard-role").value = validRole(S.role);
+  $("#dashboard-email").textContent = user ? user.email || "" : "";
+  renderAuthMode();
+}
+function renderDashboard() {
+  if (!$("#v-dash")) return;
+  updateAuthUi();
+  const role = validRole(S.role);
+  const labels = {
+    CITOYEN: ["dashboard.roles.CITOYEN.title", "dashboard.roles.CITOYEN.summary"],
+    PROTECTION_CIVILE: ["dashboard.roles.PROTECTION_CIVILE.title", "dashboard.roles.PROTECTION_CIVILE.summary"],
+    SOCIETE_CIVILE: ["dashboard.roles.SOCIETE_CIVILE.title", "dashboard.roles.SOCIETE_CIVILE.summary"],
+    MUNICIPALITE: ["dashboard.roles.MUNICIPALITE.title", "dashboard.roles.MUNICIPALITE.summary"]
+  };
+  const zone = Z.find((item) => item.id === S.cz) || Z[0];
+  const ordered = ranked();
+  const visible = role === "CITOYEN" ? ordered.filter(({ z }) => z.id === zone.id) : ordered.slice(0, 5);
+  const top = visible[0] || ordered[0];
+  const alertCount = (role === "CITOYEN" ? visible : ordered).filter(({ g }) => g.lv === "Alerte Rouge" || g.lv === "Alerte Orange").length;
+  const built = deviceAlert();
+  $("#dashboard-role").value = role;
+  $("#dashboard-zone").value = zone.id;
+  $("#dashboard-zone-wrap").hidden = role !== "CITOYEN";
+  $("#dashboard-role-label").textContent = t("nav." + ({
+    CITOYEN: "citizen", PROTECTION_CIVILE: "pc", SOCIETE_CIVILE: "civil", MUNICIPALITE: "muni"
+  })[role]);
+  $("#dashboard-heading").textContent = t(labels[role][0]);
+  $("#dashboard-summary").textContent = t(labels[role][1]);
+  $("#dashboard-current").innerHTML = S.ok
+    ? `<b>${esc(lvLabel(top.g.lv))}</b><span>${esc(top.z.n)} · ${esc(hazardName(top.g.h))} · ${esc(t("drawer.score"))} ${top.g.s}</span>`
+    : `<b>${esc(t("map.wxNA"))}</b><span>${esc(S.src)}</span>`;
+  const areas = Z.filter((z) => z.f >= 4 || z.u >= 4);
+  const metrics = {
+    CITOYEN: [
+      [t("dashboard.metricDanger"), S.ok ? esc(lvLabel(top.g.lv)) : esc(t("map.wxNA")), S.ok ? LC[top.g.lv] : "#94a3b8"],
+      [t(S.ok ? "dashboard.metricFloodStatus" : "dashboard.metricFlood"), S.ok ? esc(lvLabel(E.layerLevel(zone, "f", S.rain, alertTemp()))) : zone.f + "/5", S.ok ? LC[E.layerLevel(zone, "f", S.rain, alertTemp())] : "#0ea5e9"],
+      [t(S.ok ? "dashboard.metricHeatStatus" : "dashboard.metricHeat"), S.ok ? esc(lvLabel(E.layerLevel(zone, "u", S.rain, alertTemp()))) : zone.u + "/5", S.ok ? LC[E.layerLevel(zone, "u", S.rain, alertTemp())] : "#f97316"],
+      [t("dashboard.metricRain"), S.ok ? esc(fr(S.rain)) + " mm" : "—", "#38bdf8"]
+    ],
+    PROTECTION_CIVILE: [
+      [t("dashboard.metricAlerts"), S.ok ? String(alertCount) : "—", "#ef4444"],
+      [t("dashboard.metricRoads"), fr(Z.reduce((sum, item) => sum + (item.f >= 3 ? item.km : 0), 0).toFixed(1)), "#f97316"],
+      [t("dashboard.metricFacilities"), String(Z.reduce((sum, item) => sum + item.sc, 0)), "#0ea5e9"],
+      [t("dashboard.metricTemperature"), S.ok ? esc(fr(Number(alertTemp()).toFixed(1))) + " °C" : "—", "#ef4444"]
+    ],
+    SOCIETE_CIVILE: [
+      [t("dashboard.metricOutreach"), String(areas.length), "#10b981"],
+      [t("dashboard.metricHousing"), Math.max(...Z.map((item) => item.res)) + "%", "#f97316"],
+      [t("dashboard.metricAlerts"), S.ok ? String(alertCount) : "—", "#ef4444"],
+      [t("dashboard.metricRain"), S.ok ? esc(fr(S.rain)) + " mm" : "—", "#38bdf8"]
+    ],
+    MUNICIPALITE: [
+      [t("dashboard.metricP1"), String(Z.filter((item) => item.imr >= 4).length), "#ef4444"],
+      [t("dashboard.metricFloodZones"), String(Z.filter((item) => item.f >= 4).length), "#0ea5e9"],
+      [t("dashboard.metricAlerts"), S.ok ? String(alertCount) : "—", "#f97316"],
+      [t("dashboard.metricRain"), S.ok ? esc(fr(S.rain)) + " mm" : "—", "#38bdf8"]
+    ]
+  }[role];
+  $("#dashboard-metrics").innerHTML = metrics.map(([label, value, color]) =>
+    `<div class="clay metric card"><span class="mlab">${esc(label)}</span><b class="big" style="color:${color}">${value}</b></div>`
+  ).join("");
+  $("#dashboard-table").innerHTML = `<thead><tr><th>${esc(t("wx.zone"))}</th><th>${esc(t(S.ok ? "dashboard.floodStatus" : "dashboard.metricFlood"))}</th><th>${esc(t(S.ok ? "dashboard.heatStatus" : "dashboard.metricHeat"))}</th><th>${esc(t("wx.level"))}</th><th>${esc(t("drawer.score"))}</th></tr></thead><tbody>${visible.map(({ z, g }) =>
+    `<tr><td><button type="button" class="zl-link" data-z="${esc(z.id)}">${esc(z.n)}</button></td><td>${S.ok ? esc(lvLabel(E.layerLevel(z, "f", S.rain, alertTemp()))) : z.f + "/5"}</td><td>${S.ok ? esc(lvLabel(E.layerLevel(z, "u", S.rain, alertTemp()))) : z.u + "/5"}</td><td>${S.ok ? esc(lvLabel(g.lv)) : "—"}</td><td>${S.ok ? g.s : "—"}</td></tr>`
+  ).join("") || `<tr><td class="empty" colspan="5">${esc(t("ada.none"))}</td></tr>`}</tbody>`;
+  $("#dashboard-table").querySelectorAll("[data-z]").forEach((button) => { button.onclick = () => goZone(button.dataset.z); });
+  $("#dashboard-actions").innerHTML = `<li>${esc(built.text)}</li>`;
+}
 
 /* =====================================================================
    MAP — one adapter interface, two engines (Google Maps / Leaflet-OSM)
@@ -150,6 +253,8 @@ function trapFocus(root) {
    ===================================================================== */
 const col = (z, l) => l == "f" ? RC[z.f] : l == "u" ? RC[z.u] : l == "m" ? RC[Math.max(1, Math.min(5, Math.round(z.imr)))] : ["", "#bae6fd", "#7dd3fc", "#38bdf8", "#0ea5e9", "#0369a1"][Math.min(5, Math.max(1, z.sc))];
 const val = (z, l) => l == "f" ? z.f : l == "u" ? z.u : l == "m" ? z.imr : z.sc;
+const layerLevel = (z, l) => E.layerLevel(z, l, S.rain, alertTemp());
+const mapCol = (z, l) => S.ok && l !== "e" ? LC[layerLevel(z, l)] : col(z, l);
 const ll = (c) => ({ lat: c[0], lng: c[1] });
 function bboxOf(pts) {
   const b = { s: 90, w: 180, n: -90, e: -180 };
@@ -214,6 +319,7 @@ function setRasterNote(state) {
     fr: {
       loading: "Chargement de la couche raster…",
       ready: "Couche raster chargée depuis le SIG.",
+      current: "Couleurs = niveau d’alerte calculé avec la météo prévue.",
       mock: "Limites administratives OSM réelles · couleurs et indicateurs provisoires.",
       missing: "Raster absent. Exportez des tuiles PNG transparentes depuis QGIS vers data/tiles/flood, heat ou multi.",
       unsupported: "Les couches raster QGIS sont disponibles avec le fond OpenStreetMap."
@@ -221,6 +327,7 @@ function setRasterNote(state) {
     en: {
       loading: "Loading raster layer…",
       ready: "Raster layer loaded from GIS tiles.",
+      current: "Colors show alert levels calculated from the forecast.",
       mock: "Real OSM administrative boundaries · mock colors and indicators.",
       missing: "Raster missing. Export transparent PNG tiles from QGIS to data/tiles/flood, heat, or multi.",
       unsupported: "QGIS raster overlays are available with the OpenStreetMap basemap."
@@ -228,6 +335,7 @@ function setRasterNote(state) {
     ar: {
       loading: "جارٍ تحميل طبقة الراستر…",
       ready: "تم تحميل طبقة الراستر من بيانات GIS.",
+      current: "الألوان تبيّن مستوى التنبيه المحسوب من توقعات الطقس.",
       mock: "حدود إدارية حقيقية من OSM · الألوان والمؤشرات تجريبية.",
       missing: "طبقة الراستر غير موجودة. صدّر بلاطات PNG شفافة من QGIS إلى data/tiles/flood أو heat أو multi.",
       unsupported: "طبقات الراستر متاحة مع خريطة OpenStreetMap."
@@ -237,6 +345,7 @@ function setRasterNote(state) {
 }
 function labelValue(z) {
   if (S.l === "e") return z.sc + " " + t("map.equip");
+  if (S.ok) return lvLabel(layerLevel(z, S.l));
   if (S.l === "m") return "IMR " + fr(z.imr);
   return (S.l === "f" ? t("map.floodShort") : t("map.uhiShort")) + " " + val(z, S.l) + "/5";
 }
@@ -355,11 +464,12 @@ function leafletAdapter(el) {
     ]),
     topo: () => L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", { subdomains: "abc", maxZoom: 17, attribution: osm + ', SRTM &copy; <a href="https://opentopomap.org" target="_blank" rel="noopener">OpenTopoMap</a> (CC-BY-SA)' })
   };
-  let cur = null, kind = "roadmap", dark = false, riskMode = "", riskOpacity = -1, riskLayers = [], riskLoads = 0, riskEpoch = 0;
-  function risk(mode, opacity) {
-    if (riskMode === mode && riskOpacity === opacity) return;
+  let cur = null, kind = "roadmap", dark = false, riskMode = "", riskOpacity = -1, riskCurrent = false, riskLayers = [], riskLoads = 0, riskEpoch = 0;
+  function risk(mode, opacity, current) {
+    if (riskMode === mode && riskOpacity === opacity && riskCurrent === current) return;
     riskMode = mode;
     riskOpacity = opacity;
+    riskCurrent = current;
     riskEpoch++;
     const epoch = riskEpoch;
     riskLayers.forEach((layer) => map.removeLayer(layer));
@@ -368,6 +478,7 @@ function leafletAdapter(el) {
     RASTER_ACTIVE = false;
     Z.forEach(styleZ);
     const keys = mode === "m" ? ["m"] : mode === "f" || mode === "u" ? [mode] : [];
+    if (current) { setRasterNote("current"); return; }
     if (!keys.length || !CFG.RISK_TILES_ENABLED) { setRasterNote("mock"); return; }
     setRasterNote("loading");
     keys.forEach((key) => {
@@ -463,10 +574,12 @@ function showTip(ev, z) {
   const tip = $("#tip");
   const d = ev || {};
   const g = dang(z);
+  const lv = S.ok ? (S.l === "e" ? g.lv : layerLevel(z, S.l)) : null;
   const x = Math.min((d.clientX || 0) + 16, innerWidth - 230);
   const y = Math.min((d.clientY || 0) + 16, innerHeight - 90);
   tip.style.cssText = "display:block;left:" + x + "px;top:" + y + "px";
-  tip.innerHTML = "<b>" + esc(z.n) + "</b><br>" + esc(t("tip.meta", { f: z.f, u: z.u })) + "<br>" + bd(esc(lvLabel(g.lv)), LC[g.lv]);
+  tip.innerHTML = "<b>" + esc(z.n) + "</b><br>" + esc(t("tip.meta", { f: z.f, u: z.u })) + "<br>" +
+    bd(esc(S.ok ? lvLabel(lv) : t("map.wxNA")), S.ok ? LC[lv] : "#94a3b8");
 }
 const hideTip = () => { $("#tip").style.display = "none"; };
 function styleZ(z) {
@@ -475,7 +588,7 @@ function styleZ(z) {
   const dim = S.sel && !sel;
   const rasterMode = RASTER_ACTIVE && MX && MX.kind === "osm" && S.l !== "e";
   const o = {
-    fill: col(z, S.l),
+    fill: mapCol(z, S.l),
     fo: rasterMode ? 0.02 : (sel ? Math.min(0.35, S.op * 1.2) : z.hov ? Math.min(0.3, S.op * 1.1) : S.op * (dim ? 0.55 : 1)),
     sw: sel ? 1.2 : 0.8,
     so: sel || z.hov ? 0.75 : 0.5,
@@ -592,16 +705,19 @@ function back() {
 function drawMap() {
   zlist();
   if (sbkLabel) sbkLabel.set(`<span class="glab">${esc(t("map.sebkha"))}</span>`);
-  if (MX && MX.risk) MX.risk(S.l, S.op);
-  else if (S.l !== "e") setRasterNote("unsupported");
+  if (MX && MX.risk) MX.risk(S.l, S.op, S.ok && S.l !== "e");
+  else if (S.l !== "e") setRasterNote(S.ok ? "current" : "unsupported");
   const top = ranked()[0];
   $("#wmini").innerHTML = S.ok
     ? "🌡 " + fr(S.temp.toFixed(0)) + " °C · 💨 " + (S.wind == null ? t("wx.nd") : S.wind + " km/h") + " · 🌧 " + fr(S.rain) + " mm<br><span class=\"mu\">" + esc(t("map.alertMax")) + " : </span>" + bd(esc(lvLabel(top.g.lv)), LC[top.g.lv])
     : "<span class=\"mu\">" + esc(t("map.wxNA")) + "</span>";
+  const currentStatus = S.ok && S.l !== "e";
   $("#lg").innerHTML = S.l === "e"
     ? "<div style='background:#bae6fd'>" + esc(t("map.few")) + "</div><div style='background:#38bdf8'>" + esc(t("map.mid")) + "</div><div style='background:#0369a1;color:#fff'>" + esc(t("map.many")) + "</div>"
-    : [1, 2, 3, 4, 5].map((i) => `<div style="background:${RC[i]}">${i}</div>`).join("");
-  $("#lgc").textContent = t("legend." + S.l);
+    : currentStatus
+      ? ["Normal", "Vigilance Jaune", "Alerte Orange", "Alerte Rouge"].map((level) => `<div style="background:${LC[level]}">${esc(lvLabel(level))}</div>`).join("")
+      : [1, 2, 3, 4, 5].map((i) => `<div style="background:${RC[i]}">${i}</div>`).join("");
+  $("#lgc").textContent = t(currentStatus ? "legend.current" : "legend." + S.l);
   if (!S.zr || !MX) return;
   Z.forEach(styleZ);
   Z.forEach((z) => { if (z.lab) z.lab.show(S.l === "e"); });
@@ -636,7 +752,7 @@ function mapShow() {
 
 /* ---------- zone sheet ---------- */
 function rbox(z, g) {
-  const advice = g.lv === "Normal" ? t("rolebox.ok") : (g.h === "Chaleur" ? t("rolebox.heat") : t("rolebox.flood"));
+  const advice = !S.ok ? t("map.wxNA") : g.lv === "Normal" ? t("rolebox.ok") : (g.h === "Chaleur" ? t("rolebox.heat") : t("rolebox.flood"));
   const html = t("rolebox." + S.role, {
     bud: bud(z), prio: prioOf(z), lat: z.ll[1], lon: z.ll[0], km: z.km, sc: z.sc, res: z.res,
     water: z.u >= 4 ? t("rolebox.water") : "", low: z.f >= 4 ? t("rolebox.low") : "", advice
@@ -644,6 +760,7 @@ function rbox(z, g) {
   return `<div class="rb">${html}</div>`;
 }
 function dangerHtml(z, g) {
+  if (!S.ok) return bd(esc(t("map.wxNA")), "#94a3b8");
   return bd(esc(lvLabel(g.lv)), LC[g.lv]) + " <b>" + esc(hazardName(g.h)) + "</b> — " + esc(t("drawer.score")) + " " + g.s +
     "<br><span class=\"mu\">" + esc(t("drawer.break", { f: z.f, cr: E.cr(S.rain), fs: g.fs, u: z.u, ct: E.ct(g.te), hs: g.hs })) + "</span>";
 }
@@ -663,10 +780,11 @@ function pick(id) {
   const measures = [...new Set([...z.mf, ...z.mu])].map((idm) => `<label class="ck"><input type="checkbox"><span>${esc(t("measures." + idm))}</span></label>`).join("");
   const hz = [["drawer.floodName", z.f], ["drawer.heatName", z.u]].map(([n, v], i) =>
     `<div class="hz"><div class="hz-t"><b>${esc(t(n))}</b><span class="mu">${esc(rlLabel(v))} · ${v}/5</span></div><div class="pill"><i data-w="${v * 20}" style="background:${RC[v]};transition-delay:${i * 90}ms"></i></div></div>`).join("");
-  d.style.setProperty("--lc", LC[g.lv]);
+  const liveLevel = S.ok ? g.lv : null;
+  d.style.setProperty("--lc", S.ok ? LC[g.lv] : "#94a3b8");
   d.innerHTML =
     `<div class="dw-h"><button type="button" class="x" aria-label="${esc(t("drawer.close"))}">×</button>` +
-    `${bd(esc(lvLabel(g.lv)), LC[g.lv])}<h2>${esc(z.n)}</h2>${bd(esc(zoneCopy(z, "typ")), "#bae6fd")}</div>` +
+    `${bd(esc(S.ok ? lvLabel(liveLevel) : t("map.wxNA")), S.ok ? LC[liveLevel] : "#94a3b8")}<h2>${esc(z.n)}</h2>${bd(esc(zoneCopy(z, "typ")), "#bae6fd")}</div>` +
     `<div class="dw-b">${hz}` +
     `<div class="stats3"><div><b>${fr(z.km)}</b><span>${esc(t("drawer.routes"))} (km)</span></div><div><b>${z.sc}</b><span>${esc(t("drawer.fac"))}</span></div><div><b>${z.res}%</b><span>${esc(t("drawer.res"))}</span></div></div>` +
     `<h4>${esc(t("drawer.diag"))}</h4><p>${esc(zoneCopy(z, "diag"))}</p>` +
@@ -685,23 +803,34 @@ function closeD() {
   zlist();
   if (MX) MX.fit(S.lvl === "tn" ? TB : CB, S.lvl === "tn" ? 24 : homePad());
 }
-function goTab(v) { const b = $(`.tab[data-v=${v}]`); if (b) b.click(); }
+function goTab(v) { const b = $(`.tab[data-v=${v}]`); if (v === "dash" && !S.session) { showAuth(); return; } if (b) b.click(); }
 function goZone(id) { goTab("map"); pick(id); }
 function pickKeep(z) {
   if (!z) return;
   const g = dang(z);
   const b = $("#dng");
   const r = $("#rbx");
+  const head = $("#drawer .dw-h");
+  const lv = S.ok ? g.lv : null;
+  if (head) {
+    const badge = head.querySelector(".badge");
+    if (badge) {
+      badge.textContent = S.ok ? lvLabel(lv) : t("map.wxNA");
+      badge.style.background = S.ok ? LC[lv] : "#94a3b8";
+    }
+  }
   if (b) b.innerHTML = dangerHtml(z, g);
   if (r) r.innerHTML = rbox(z, g);
-  $("#drawer").style.setProperty("--lc", LC[g.lv]);
+  $("#drawer").style.setProperty("--lc", S.ok ? LC[g.lv] : "#94a3b8");
 }
 function zlist() {
   const el = $("#zlist");
   if (!el) return;
-  el.innerHTML = ranked().map(({ z, g }) =>
-    `<button type="button" class="zrow${S.sel === z.id ? " on" : ""}" role="option" aria-selected="${S.sel === z.id}" data-z="${z.id}" title="${esc(lvLabel(g.lv))}"><i class="dt" style="background:${LC[g.lv]}"></i><span style="flex:1">${esc(z.n)}</span><span class="mu">${z.f} · ${z.u}</span></button>`
-  ).join("");
+  el.innerHTML = ranked().map(({ z, g }) => {
+    const lv = S.ok ? (S.l === "e" ? g.lv : layerLevel(z, S.l)) : null;
+    const value = S.ok ? lvLabel(lv) : z.f + " · " + z.u;
+    return `<button type="button" class="zrow${S.sel === z.id ? " on" : ""}" role="option" aria-selected="${S.sel === z.id}" data-z="${z.id}" title="${esc(S.ok ? lvLabel(lv) : t("map.wxNA"))}"><i class="dt" style="background:${S.ok ? LC[lv] : "#94a3b8"}"></i><span style="flex:1">${esc(z.n)}</span><span class="mu">${esc(value)}</span></button>`;
+  }).join("");
   el.querySelectorAll(".zrow").forEach((b) => { b.onclick = () => pick(b.dataset.z); });
 }
 function fillZones() {
@@ -709,6 +838,9 @@ function fillZones() {
   const cz = $("#cz").value || S.cz;
   $("#cz").innerHTML = Z.map((z) => `<option value="${z.id}">${esc(z.n)}</option>`).join("");
   $("#cz").value = cz;
+  const dashboardZone = $("#dashboard-zone").value || S.cz;
+  $("#dashboard-zone").innerHTML = Z.map((z) => `<option value="${z.id}">${esc(z.n)}</option>`).join("");
+  $("#dashboard-zone").value = [...$("#dashboard-zone").options].some((o) => o.value === dashboardZone) ? dashboardZone : S.cz;
   const cur = $("#hzo").value;
   $("#hzo").innerHTML = `<option value="">${esc(t("his.zoneAll"))}</option>` + Z.map((z) => `<option>${esc(z.n.split(" ")[0])}</option>`).join("");
   $("#hzo").value = cur;
@@ -898,8 +1030,8 @@ function wx() {
     : `<span class="mu">${esc(t("map.wxNA"))}</span>`;
   $("#atab").innerHTML = "<thead><tr><th>" + esc(t("wx.zone")) + "</th><th>" + esc(t("wx.flood")) + "</th><th>" + esc(t("wx.uhi")) + "</th><th>" + esc(t("wx.score")) + "</th><th>" + esc(t("wx.level")) + "</th></tr></thead><tbody>" +
     ranked().map(({ z, g }) =>
-      `<tr><td><button type="button" class="zl-link" data-z="${z.id}">${esc(z.n)}</button></td><td>${z.f} × ${E.cr(S.rain)} = <b>${g.fs}</b></td><td>${z.u} × ${E.ct(g.te)} = <b>${g.hs}</b></td>` +
-      `<td><div class="sbar"><b>${g.s}</b><div class="pill"><i style="width:${Math.min(100, g.s / 20 * 100)}%;background:${LC[g.lv]}"></i></div><span class="mu">${esc(hazardName(g.h))}</span></div></td><td>${bd(esc(lvLabel(g.lv)), LC[g.lv])}</td></tr>`
+      `<tr><td><button type="button" class="zl-link" data-z="${z.id}">${esc(z.n)}</button></td><td>${S.ok ? `${z.f} × ${E.cr(S.rain)} = <b>${g.fs}</b>` : "—"}</td><td>${S.ok ? `${z.u} × ${E.ct(g.te)} = <b>${g.hs}</b>` : "—"}</td>` +
+      `<td>${S.ok ? `<div class="sbar"><b>${g.s}</b><div class="pill"><i style="width:${Math.min(100, g.s / 20 * 100)}%;background:${LC[g.lv]}"></i></div><span class="mu">${esc(hazardName(g.h))}</span></div>` : "—"}</td><td>${S.ok ? bd(esc(lvLabel(g.lv)), LC[g.lv]) : "—"}</td></tr>`
     ).join("") + "</tbody>";
   $("#atab").querySelectorAll(".zl-link").forEach((b) => { b.onclick = () => goZone(b.dataset.z); });
 }
@@ -1128,6 +1260,7 @@ function sync() {
   hist();
   dash();
   home();
+  renderDashboard();
   renderAmat();
 }
 function home() {
@@ -1148,7 +1281,7 @@ function home() {
       : `<div class="now-lv" style="--lc:#94a3b8"><i class="dotb"></i><div><b>${esc(t("map.wxNA"))}</b><span class="mu">${esc(S.src)}</span></div></div>`) +
     `<div class="now-wx"><div><b>${S.ok ? fr(S.temp.toFixed(0)) + "°" : "—"}</b><span>${esc(t("wx.temp"))}</span></div><div><b>${S.ok ? fr(S.rain) : "—"}</b><span>mm / 24 h</span></div><div><b>${S.wind == null ? "—" : fr(Math.round(S.wind))}</b><span>km/h</span></div></div>` +
     `<div class="mu">${esc(t("home.top"))}</div><div class="now-z">` +
-    rk.slice(0, 3).map(({ z, g }) => `<button type="button" data-z="${z.id}"><i class="dt" style="background:${LC[g.lv]}"></i><span>${esc(z.n)}</span><span class="mu">IMR ${fr(z.imr)}</span></button>`).join("") + `</div>`;
+    rk.slice(0, 3).map(({ z, g }) => `<button type="button" data-z="${z.id}"><i class="dt" style="background:${S.ok ? LC[g.lv] : "#94a3b8"}"></i><span>${esc(z.n)}</span><span class="mu">${S.ok ? esc(lvLabel(g.lv)) : esc(t("map.wxNA"))}</span></button>`).join("") + `</div>`;
   $("#now").querySelectorAll("[data-z]").forEach((b) => { b.onclick = () => goZone(b.dataset.z); });
 }
 
@@ -1327,23 +1460,85 @@ function openFiche() {
 }
 function renderAmat() {
   const groups = [
-    ["ada.f45", "A", "ada.f45p", (z) => z.f >= 4, "#ef4444"],
-    ["ada.f3", "B", "ada.f3p", (z) => z.f === 3, "#f97316"],
-    ["ada.u45", "C", "ada.u45p", (z) => z.u >= 4, "#eab308"],
-    ["ada.p", "P", "ada.pp", (z) => z.mf === MA.P && z.mu === MA.P, "#10b981"]
+    ["ada.f45", "A", "ada.f45p", (z) => z.f >= 4, "#ef4444", "flood-retention"],
+    ["ada.f3", "B", "ada.f3p", (z) => z.f === 3, "#f97316", "permeable-paving"],
+    ["ada.u45", "C", "ada.u45p", (z) => z.u >= 4, "#eab308", "urban-trees"],
+    ["ada.p", "P", "ada.pp", (z) => z.mf === MA.P && z.mu === MA.P, "#10b981", "agriculture"]
   ];
-  $("#amat").innerHTML = groups.map(([h, k, g, fn, c]) => {
+  $("#amat").innerHTML = groups.map(([h, k, g, fn, c, photo]) => {
     const zs = Z.filter(fn);
     const chips = zs.length ? zs.map((z) => `<button type="button" class="chip" data-z="${z.id}">${esc(z.n)}</button>`).join("") : `<span class="mu">${esc(t("ada.none"))}</span>`;
-    return `<div class="clay card acard" style="--c:${c}"><h4><i></i>${esc(t(h))}</h4><div class="chips">${chips}</div><ul>${MA[k].map((id) => `<li>${esc(t("measures." + id))}</li>`).join("")}</ul><div class="prio">${esc(t(g))}</div></div>`;
+    const alt = esc(t(h));
+    const credit = esc(t("ada.imageCredit"));
+    return `<div class="clay card acard" style="--c:${c}"><h4><i></i>${esc(t(h))}</h4><figure class="adapt-photo"><img src="assets/adaptation/${photo}.jpg" alt="${alt}" loading="lazy" decoding="async" width="1024" height="680"><figcaption>${credit}</figcaption></figure><p class="mu small adapt-note">${esc(t("ada.photoNote"))}</p><div class="chips">${chips}</div><ul>${MA[k].map((id) => `<li>${esc(t("measures." + id))}</li>`).join("")}</ul><div class="prio">${esc(t(g))}</div></div>`;
   }).join("");
   $("#amat").querySelectorAll("[data-z]").forEach((b) => { b.onclick = () => goZone(b.dataset.z); });
+}
+
+async function submitAuth(event) {
+  event.preventDefault();
+  if (!sb) {
+    $("#auth-status").textContent = t("auth.configRequired");
+    return;
+  }
+  const email = $("#auth-email").value.trim();
+  const password = $("#auth-password").value;
+  const submit = $("#auth-submit");
+  submit.disabled = true;
+  $("#auth-status").textContent = "";
+  try {
+    const result = authMode === "signup"
+      ? await sb.auth.signUp({
+        email,
+        password,
+        options: {
+          emailRedirectTo: location.href,
+          data: { dashboard_role: validRole($("#auth-role").value) }
+        }
+      })
+      : await sb.auth.signInWithPassword({ email, password });
+    if (result.error) throw result.error;
+    if (authMode === "signup" && !result.data.session) {
+      $("#auth-status").textContent = t("auth.checkEmail");
+    } else {
+      $("#auth-status").textContent = t("auth.signedIn");
+    }
+  } catch (error) {
+    console.error("Authentication request failed", error);
+    $("#auth-status").textContent = t("auth.error") + (error && error.message ? " " + error.message : "");
+  } finally {
+    submit.disabled = false;
+  }
+}
+async function setDashboardRole(role) {
+  if (!sb || !S.session) {
+    $("#dashboard-role").value = validRole(S.role);
+    showAuth();
+    return;
+  }
+  const next = validRole(role);
+  try {
+    const { data, error } = await sb.auth.updateUser({ data: { dashboard_role: next } });
+    if (error) throw error;
+    if (!data || !data.user) throw new Error("Supabase did not return the updated account");
+    S.session.user = data.user;
+    S.role = next;
+    notif();
+    renderDashboard();
+  } catch (error) {
+    console.error("Dashboard preference could not be saved", error);
+    toast(t("auth.roleSaveError"));
+    renderDashboard();
+  }
 }
 
 /* ---------- Supabase (optional shared history) ---------- */
 async function initSupabase() {
   const url = CFG.SUPABASE_URL, key = CFG.SUPABASE_ANON_KEY;
-  if (!url || !key) return;
+  if (!url || !key) {
+    $("#auth-setup").hidden = false;
+    return;
+  }
   try {
     await new Promise((resolve, reject) => {
       const s = document.createElement("script");
@@ -1352,25 +1547,46 @@ async function initSupabase() {
       s.onerror = () => reject(new Error("supabase"));
       document.head.appendChild(s);
     });
-  } catch (e) { console.warn(e); return; }
-  if (!window.supabase || !window.supabase.createClient) return;
-  sb = window.supabase.createClient(url, key);
-  $("#authrow").hidden = false;
-  $("#authbtn").onclick = async () => {
-    if (S.session) { await sb.auth.signOut(); return; }
-    const email = $("#authmail").value.trim();
-    if (!email) { toast(t("his.authNeed")); return; }
-    const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.href } });
-    toast(error ? t("his.authFail") : t("his.authWait"));
-  };
-  sb.auth.onAuthStateChange((_e, session) => {
+  } catch (e) {
+    console.error("Supabase SDK failed to load", e);
+    $("#auth-setup").textContent = t("auth.loadError");
+    $("#auth-setup").hidden = false;
+    return;
+  }
+  if (!window.supabase || !window.supabase.createClient) {
+    const error = new Error("Supabase SDK is missing createClient");
+    console.error(error);
+    $("#auth-setup").textContent = t("auth.loadError");
+    $("#auth-setup").hidden = false;
+    return;
+  }
+  try { sb = window.supabase.createClient(url, key); }
+  catch (e) {
+    console.error("Supabase client initialization failed", e);
+    $("#auth-setup").textContent = t("auth.loadError");
+    $("#auth-setup").hidden = false;
+    return;
+  }
+  $("#auth-setup").hidden = true;
+  sb.auth.onAuthStateChange((event, session) => {
     S.session = session;
-    $("#authst").textContent = session && session.user ? session.user.email : "";
-    $("#authbtn").textContent = session ? t("his.authOut") : t("his.authBtn");
+    if (session && session.user) S.role = validRole(session.user.user_metadata && session.user.user_metadata.dashboard_role);
+    else if (event === "SIGNED_OUT") S.role = "CITOYEN";
+    updateAuthUi();
+    notif();
+    renderDashboard();
+    if (event === "SIGNED_IN") {
+      closeAuth(false);
+      goTab("dash");
+    }
   });
   try {
     const { data, error } = await sb.from("historique_alertes").select("*").order("date_declenchement", { ascending: false });
-    if (error || !data || !data.length) return;
+    if (error) {
+      console.error("Shared history could not be loaded", error);
+      return;
+    }
+    if (!data || !data.length) return;
     H = data.map((row) => ({
       d: String(row.date_declenchement).slice(0, 10),
       t: row.type_risque,
@@ -1408,11 +1624,35 @@ async function loadI18n() {
 /* ---------- events ---------- */
 function bind() {
   trapFocus($("#nav-drawer"));
+  trapFocus($("#auth-modal"));
+  $("#auth-open").onclick = showAuth;
+  $("#auth-close").onclick = () => closeAuth();
+  $("#auth-modal").onclick = (e) => { if (e.target === $("#auth-modal")) closeAuth(); };
+  $("#auth-modal").addEventListener("keydown", (e) => { if (e.key === "Escape") closeAuth(); });
+  $("#auth-mode-toggle").onclick = () => {
+    authMode = authMode === "login" ? "signup" : "login";
+    renderAuthMode();
+    $("#auth-status").textContent = "";
+  };
+  $("#auth-form").onsubmit = submitAuth;
+  $("#auth-signout").onclick = async () => {
+    if (!sb) return;
+    try {
+      const { error } = await sb.auth.signOut();
+      if (error) throw error;
+    } catch (error) {
+      console.error("Sign out failed", error);
+      toast(t("auth.signOutError"));
+    }
+  };
+  $("#dashboard-role").onchange = (e) => { setDashboardRole(e.target.value); };
+  $("#dashboard-zone").onchange = (e) => { S.cz = e.target.value; notif(); renderDashboard(); };
   $("#nav-toggle").onclick = openNav;
   $("#nav-close").onclick = closeNav;
   $("#nav-scrim").onclick = closeNav;
   $("#nav-drawer").addEventListener("keydown", (e) => { if (e.key === "Escape") closeNav(); });
   $$(".tab").forEach((b) => b.onclick = () => {
+    if (b.dataset.v === "dash" && !S.session) { showAuth(); return; }
     $$(".tab").forEach((x) => { x.classList.toggle("on", x === b); if (x === b) x.setAttribute("aria-current", "page"); else x.removeAttribute("aria-current"); });
     $$(".view").forEach((v) => v.classList.toggle("on", v.id === "v-" + b.dataset.v));
     closeNav();

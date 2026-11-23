@@ -1,6 +1,9 @@
 -- Raoued-ClimRisk history (Supabase / Postgres).
 -- Run this in the Supabase SQL editor, then paste the project URL
 -- and the anon key into config.js (SUPABASE_URL, SUPABASE_ANON_KEY).
+-- Enable Email/password sign-in in Authentication -> Providers.
+-- Dashboard personas are stored in auth user_metadata as dashboard_role.
+-- They are self-selected display preferences, not authorization roles.
 
 create table if not exists public.historique_alertes (
   id uuid primary key default gen_random_uuid(),
@@ -32,4 +35,4 @@ create policy "municipal insert historique"
   with check (true);
 
 -- No update/delete policies: rows stay as an archive.
--- Enable Email (magic link) under Authentication → Providers.
+-- Do not put a service-role key in the browser config.

@@ -22,6 +22,7 @@
     "closeMenu": "Fermer la navigation",
     "home": "Accueil",
     "map": "Carte Interactive",
+    "dashboard": "Mon tableau de bord",
     "weather": "Météo & Alertes",
     "history": "Historique",
     "adapt": "Adaptation Climatique",
@@ -45,6 +46,67 @@
       "history": "Historique",
       "adapt": "Adaptation",
       "sdss": "SDSS"
+    }
+  },
+  "auth": {
+    "login": "Connexion",
+    "signUp": "Créer un compte",
+    "signOut": "Déconnexion",
+    "needAccount": "Créer un compte",
+    "haveAccount": "J’ai déjà un compte",
+    "email": "Adresse e-mail",
+    "emailPlaceholder": "vous@exemple.tn",
+    "password": "Mot de passe",
+    "chooseDashboard": "Choisissez votre tableau de bord",
+    "setup": "Configurez Supabase dans config.js pour activer les comptes.",
+    "configRequired": "Renseignez SUPABASE_URL et SUPABASE_ANON_KEY dans config.js.",
+    "loadError": "Le service d’authentification Supabase n’a pas pu être chargé.",
+    "checkEmail": "Vérifiez votre boîte mail pour confirmer votre inscription.",
+    "signedIn": "Connexion réussie.",
+    "error": "Échec de l’authentification.",
+    "roleSaveError": "Impossible d’enregistrer ce tableau de bord.",
+    "signOutError": "La déconnexion a échoué.",
+    "close": "Fermer"
+  },
+  "dashboard": {
+    "title": "Mon tableau de bord",
+    "persona": "Tableau de bord",
+    "yourZone": "Mon quartier",
+    "priority": "Zones prioritaires",
+    "actions": "Conseil actuel",
+    "metricDanger": "Niveau de danger",
+    "metricAlerts": "Alertes rouge / orange",
+    "metricFlood": "Susceptibilité aux inondations",
+    "metricHeat": "Susceptibilité à la chaleur",
+    "metricFloodStatus": "Alerte inondation actuelle",
+    "metricHeatStatus": "Alerte chaleur actuelle",
+    "floodStatus": "Alerte inondation",
+    "heatStatus": "Alerte chaleur",
+    "metricRain": "Pluie prévue sur 24 h",
+    "metricTemperature": "Température maximale prévue",
+    "metricRoads": "Routes exposées (km)",
+    "metricFacilities": "Équipements sensibles",
+    "metricOutreach": "Zones à accompagner",
+    "metricHousing": "Bâti résidentiel le plus exposé",
+    "metricP1": "Zones prioritaires (P1)",
+    "metricFloodZones": "Zones à forte susceptibilité inondation",
+    "roles": {
+      "CITOYEN": {
+        "title": "Suivi de mon quartier",
+        "summary": "Consultez le niveau de vigilance et les consignes pour votre zone."
+      },
+      "PROTECTION_CIVILE": {
+        "title": "Tableau opérationnel",
+        "summary": "Repérez les secteurs à surveiller et les alertes nécessitant une intervention."
+      },
+      "SOCIETE_CIVILE": {
+        "title": "Mobilisation communautaire",
+        "summary": "Suivez les zones exposées pour organiser la sensibilisation et l’entraide."
+      },
+      "MUNICIPALITE": {
+        "title": "Pilotage municipal",
+        "summary": "Priorisez les zones selon les risques, les alertes et les prévisions météo."
+      }
     }
   },
   "home": {
@@ -75,8 +137,8 @@
   },
   "kpi": {
     "zones": "zones suivies",
-    "flood": "zones à risque inondation ≥ 4",
-    "uhi": "zones à ICU ≥ 4",
+    "flood": "zones à forte susceptibilité inondation",
+    "uhi": "zones à forte susceptibilité de chaleur",
     "level": "niveau d’alerte actuel",
     "temp": "température à Raoued",
     "alert": "zones en alerte (orange ou rouge)",
@@ -129,6 +191,7 @@
     "f": "Susceptibilité aux inondations",
     "u": "Intensité de l’îlot de chaleur",
     "m": "IMR arrondi (0,55·Inond.+0,45·ICU)",
+    "current": "Niveau d’alerte calculé à partir de la météo prévue",
     "e": "Équipements 🏫🏥 · axes en rouge si Inond. ≥ 4"
   },
   "tip": {
@@ -208,7 +271,9 @@
     "p": "Préservation — classes 1–2",
     "pz": "Borj Touil",
     "pp": "Veille foncière continue",
-    "none": "Aucune zone dans cette classe actuellement"
+    "none": "Aucune zone dans cette classe actuellement",
+    "photoNote": "Exemple illustratif d’une mesure, pas une photo prise à Raoued.",
+    "imageCredit": "Visuel fourni par le propriétaire du site · source et licence à confirmer."
   },
   "sds": {
     "imr": "1 · Indice Multi-Exposition (IMR = 0,55·Inond. + 0,45·ICU)",
@@ -271,11 +336,11 @@
     "seed": "Données de susceptibilité provisoires (à remplacer par les résultats finaux du projet SIG). "
   },
   "drawer": {
-    "floodName": "Inondation",
-    "heatName": "Chaleur (ICU)",
+    "floodName": "Susceptibilité inondation",
+    "heatName": "Susceptibilité chaleur (ICU)",
     "diag": "Diagnostic physique & urbain",
     "meta": "Routes exposées : {km} km · Enjeux sensibles : {sc} · Résidentiel classes 4–5 : {res} %",
-    "now": "Danger actuel (statique × météo)",
+    "now": "Alerte actuelle (susceptibilité × météo)",
     "break": "Inondation {f}×{cr} = {fs} · Chaleur {u}×{ct} = {hs}",
     "adapt": "Mesures d’adaptation",
     "close": "Fermer",

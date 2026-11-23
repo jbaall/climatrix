@@ -9,7 +9,7 @@ window.RCR_CONFIG = {
   REFRESH_MINUTES: 10,
   // Fonction serveur d'envoi Telegram (Netlify). Laissez tel quel si vous déployez sur Netlify.
   ALERT_ENDPOINT: "/.netlify/functions/alert",
-  // Supabase facultatif pour l'historique partagé
-  SUPABASE_URL: "",
-  SUPABASE_ANON_KEY: ""
+  // Supabase Auth and shared history. Use the public anon key, never a service-role key.
+  SUPABASE_URL: "https://vvortnvztyapspqxdzfp.supabase.co",
+  SUPABASE_ANON_KEY: "sb_publishable_LAK1qOu4BsGRV4Umx907wg_vIpKQbpf"
 };

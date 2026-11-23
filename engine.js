@@ -72,6 +72,11 @@
     const s = Math.max(fs, hs);
     return { s, h, fs, hs, te, lv: level(s) };
   }
+  function layerLevel(zone, layer, rain24, temp) {
+    const result = score(zone, rain24, temp);
+    const value = layer === "f" ? result.fs : layer === "u" ? result.hs : result.s;
+    return level(value);
+  }
   function cap(s) {
     s = String(s || "");
     if (!s) return s;
@@ -267,6 +272,7 @@
     ct: ct,
     level: level,
     score: score,
+    layerLevel: layerLevel,
     cap: cap,
     alertMessage: alertMessage,
     forecastWindow: forecastWindow,

@@ -22,6 +22,7 @@
     "closeMenu": "Close navigation",
     "home": "Home",
     "map": "Interactive Map",
+    "dashboard": "My dashboard",
     "weather": "Weather & Alerts",
     "history": "History",
     "adapt": "Climate Adaptation",
@@ -45,6 +46,67 @@
       "history": "History",
       "adapt": "Adaptation",
       "sdss": "SDSS"
+    }
+  },
+  "auth": {
+    "login": "Log in",
+    "signUp": "Create account",
+    "signOut": "Sign out",
+    "needAccount": "Create account",
+    "haveAccount": "I already have an account",
+    "email": "Email address",
+    "emailPlaceholder": "you@example.tn",
+    "password": "Password",
+    "chooseDashboard": "Choose your dashboard",
+    "setup": "Configure Supabase in config.js to enable accounts.",
+    "configRequired": "Add SUPABASE_URL and SUPABASE_ANON_KEY to config.js.",
+    "loadError": "Could not load the Supabase authentication service.",
+    "checkEmail": "Check your inbox to confirm your registration.",
+    "signedIn": "You are signed in.",
+    "error": "Authentication failed.",
+    "roleSaveError": "Could not save this dashboard selection.",
+    "signOutError": "Sign out failed.",
+    "close": "Close"
+  },
+  "dashboard": {
+    "title": "My dashboard",
+    "persona": "Dashboard",
+    "yourZone": "My area",
+    "priority": "Priority areas",
+    "actions": "Current guidance",
+    "metricDanger": "Danger level",
+    "metricAlerts": "Red / orange alerts",
+    "metricFlood": "Flood susceptibility",
+    "metricHeat": "Heat susceptibility",
+    "metricFloodStatus": "Current flood alert",
+    "metricHeatStatus": "Current heat alert",
+    "floodStatus": "Flood alert",
+    "heatStatus": "Heat alert",
+    "metricRain": "Rain forecast (24 h)",
+    "metricTemperature": "Forecast maximum temperature",
+    "metricRoads": "Exposed roads (km)",
+    "metricFacilities": "Sensitive facilities",
+    "metricOutreach": "Areas needing outreach",
+    "metricHousing": "Highest residential exposure",
+    "metricP1": "Priority zones (P1)",
+    "metricFloodZones": "High flood susceptibility zones",
+    "roles": {
+      "CITOYEN": {
+        "title": "My neighbourhood",
+        "summary": "Check the alert level and safety guidance for your area."
+      },
+      "PROTECTION_CIVILE": {
+        "title": "Operations dashboard",
+        "summary": "Identify areas to monitor and alerts that may require a response."
+      },
+      "SOCIETE_CIVILE": {
+        "title": "Community action",
+        "summary": "Track exposed areas to plan outreach and mutual aid."
+      },
+      "MUNICIPALITE": {
+        "title": "Municipal overview",
+        "summary": "Prioritise areas using risk levels, alerts and weather forecasts."
+      }
     }
   },
   "home": {
@@ -75,8 +137,8 @@
   },
   "kpi": {
     "zones": "zones monitored",
-    "flood": "zones with flood risk ≥ 4",
-    "uhi": "zones with UHI ≥ 4",
+    "flood": "zones with high flood susceptibility",
+    "uhi": "zones with high heat susceptibility",
     "level": "current alert level",
     "temp": "temperature in Raoued",
     "alert": "zones on alert (orange or red)",
@@ -129,6 +191,7 @@
     "f": "Flood susceptibility",
     "u": "Urban heat-island intensity",
     "m": "Rounded IMR (0.55·flood + 0.45·UHI)",
+    "current": "Alert level calculated from the weather forecast",
     "e": "Facilities 🏫🏥 · roads in red when flood ≥ 4"
   },
   "tip": {
@@ -208,7 +271,9 @@
     "p": "Preservation — classes 1–2",
     "pz": "Borj Touil",
     "pp": "Ongoing land watch",
-    "none": "No zone in this class at the moment"
+    "none": "No zone in this class at the moment",
+    "photoNote": "Illustrative example of a measure, not a photograph taken in Raoued.",
+    "imageCredit": "Image provided by the site owner · source and license to be confirmed."
   },
   "sds": {
     "imr": "1 · Multi-exposure index (IMR = 0.55·flood + 0.45·UHI)",
@@ -271,11 +336,11 @@
     "seed": "Provisional susceptibility data (to be replaced by the final GIS results). "
   },
   "drawer": {
-    "floodName": "Flood",
-    "heatName": "Heat (UHI)",
+    "floodName": "Flood susceptibility",
+    "heatName": "Heat susceptibility (UHI)",
     "diag": "Physical and urban diagnosis",
     "meta": "Exposed roads: {km} km · Sensitive assets: {sc} · Residential classes 4–5: {res}%",
-    "now": "Current danger (static × weather)",
+    "now": "Current alert (susceptibility × weather)",
     "break": "Flood {f}×{cr} = {fs} · Heat {u}×{ct} = {hs}",
     "adapt": "Adaptation measures",
     "close": "Close",

@@ -39,6 +39,19 @@ test("44 °C and UHI 5 is Alerte Rouge via +2.5 °C", () => {
   assert.equal(g.h, "Chaleur");
 });
 
+test("map layer alert levels become Normal when weather scores are Normal", () => {
+  assert.equal(E.layerLevel(enk, "f", 0, 20), "Normal");
+  assert.equal(E.layerLevel(enk, "u", 0, 20), "Normal");
+  assert.equal(E.layerLevel(enk, "m", 0, 20), "Normal");
+});
+
+test("map layer alert levels respond only to their selected hazard", () => {
+  assert.equal(E.layerLevel(enk, "f", 60, 20), "Alerte Rouge");
+  assert.equal(E.layerLevel(enk, "u", 60, 20), "Normal");
+  assert.equal(E.layerLevel(jaa, "u", 0, 44), "Alerte Rouge");
+  assert.equal(E.layerLevel(jaa, "f", 0, 44), "Normal");
+});
+
 test("rain boundaries 9.99 / 10 / 25 / 45 mm", () => {
   assert.equal(E.cr(9.99), 1);
   assert.equal(E.cr(10), 2);

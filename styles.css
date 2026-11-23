@@ -29,6 +29,7 @@
 body.crisis{--cv:#120d18}
 
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html,body{margin:0;min-height:100%}
 html{scroll-behavior:smooth}
 body{font:14.5px/1.5 var(--font);color:var(--tx);background:var(--cv);transition:background .6s,color .3s;-webkit-font-smoothing:antialiased;padding-bottom:var(--bb)}
@@ -134,6 +135,9 @@ h2.sec{font-size:18px;margin:28px 4px 12px}
 [data-tm=auto] #theme .t-auto,[data-tm=light] #theme .t-light,[data-tm=dark] #theme .t-dark{display:block}
 html:not([data-tm]) #theme .t-auto{display:block}
 .crbtn{padding:9px 14px}
+.auth-user{display:inline-block;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mu);font-size:12px}
+.tools #auth-open,.tools #auth-signout{gap:6px}
+.tools #auth-open .ico,.tools #auth-signout .ico{width:15px;height:15px}
 
 #simb{position:relative;z-index:15;margin:0 14px 12px;padding:10px 12px 10px 16px;background:linear-gradient(90deg,#fef3c7,#fde68a);color:#78350f;font-weight:700;border-radius:16px;display:none;align-items:center;gap:10px;box-shadow:0 8px 20px -8px rgba(217,119,6,.5);border:1px solid #fcd34d}
 #simb>span{flex:1}
@@ -227,6 +231,12 @@ td.empty{text-align:center;color:var(--mu);padding:30px}
 /* ---------- adaptation ---------- */
 .amat{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
 .acard{padding:20px;border-top:4px solid var(--c);display:flex;flex-direction:column;gap:8px}
+.adapt-photo{margin:2px 0 0;overflow:hidden;border-radius:14px;background:var(--in);border:1px solid var(--bd)}
+.adapt-photo img{display:block;width:100%;height:174px;object-fit:cover}
+.adapt-photo figcaption{padding:7px 10px;font-size:10.5px;color:var(--mu);line-height:1.35}
+.adapt-photo a{color:var(--ac);text-decoration:none}
+.adapt-photo a:hover{text-decoration:underline}
+.adapt-note{margin:0}
 .acard h4{margin:0;font-size:15px;display:flex;align-items:center;gap:8px}
 .acard h4 i{width:12px;height:12px;border-radius:4px;background:var(--c)}
 .acard ul{margin:4px 0;padding-inline-start:0;list-style:none;display:flex;flex-direction:column;gap:6px}
@@ -392,6 +402,27 @@ details.tg input,details.tg .btn{margin-top:8px;width:100%}
 #toast{position:fixed;z-index:70;left:50%;bottom:calc(24px + var(--bb));transform:translate(-50%,160px);padding:11px 20px;border-radius:14px;background:#0f172a;color:#fff;font-weight:600;font-size:13.5px;box-shadow:0 14px 34px -8px rgba(0,0,0,.5);transition:transform .45s var(--sp);max-width:min(92vw,560px);text-align:center}
 #toast.on{transform:translate(-50%,0)}
 
+/* ---------- account and role dashboards ---------- */
+#auth-modal-content{position:relative}
+#auth-modal-content>.x{position:absolute;top:14px;inset-inline-end:14px}
+#auth-modal-content h3{margin-inline-end:42px}
+#auth-status{min-height:1.4em;margin:0}
+#auth-mode-toggle{white-space:normal}
+.auth-user[hidden],#auth-open[hidden],#auth-signout[hidden]{display:none}
+.dashboard-role{display:grid;gap:4px;min-width:170px;color:var(--mu);font-size:12px;font-weight:600}
+.dashboard-role select{font-size:13px}
+.dash-hero{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:22px;margin-bottom:14px;border-inline-start:4px solid var(--ac)}
+.dash-hero h3{margin:10px 0 5px;font-size:clamp(20px,3vw,28px)}
+.dash-hero p{margin:0;max-width:680px}
+.dash-current{display:flex;flex-direction:column;gap:5px;min-width:220px;padding:14px 16px;border-radius:14px;background:var(--in)}
+.dash-current b{font-size:15px}
+.dash-current span{font-size:12px;color:var(--mu)}
+#dashboard-metrics{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
+#dashboard-metrics .metric{min-height:116px}
+#dashboard-metrics .big{font-size:26px}
+.dashboard-actions{margin:0;padding-inline-start:20px;color:var(--tx)}
+.dashboard-actions li{padding-inline-start:4px}
+
 /* ---------- footer ---------- */
 .foot{position:relative;z-index:1;margin:0 14px 16px;padding:16px 20px;font-size:12.5px;display:flex;flex-direction:column;gap:4px;border-top:1px solid var(--bd);color:var(--tx)}
 
@@ -422,6 +453,9 @@ details.tg input,details.tg .btn{margin-top:8px;width:100%}
   .brand-wordmark{width:88px;max-height:24px}
   .brand-txt small{display:none}
   .nav-drawer .tab{font-size:14px;padding:12px}
+  .auth-user{max-width:100px}
+  .dash-hero{align-items:stretch;flex-direction:column}
+  .dash-current{min-width:0}
   .tools{gap:6px}
   .tools select{padding:6px 6px;font-size:12px}
   #role{max-width:110px}
@@ -449,6 +483,8 @@ details.tg input,details.tg .btn{margin-top:8px;width:100%}
   .brand-wordmark{width:74px;max-height:21px}
   .tools{gap:4px}
   .tools select{padding:5px 3px;font-size:11px}
+  .tools .auth-label,.tools .auth-user{display:none}
+  .tools #auth-open,.tools #auth-signout{width:34px;height:34px;padding:7px;justify-content:center}
   #role{max-width:78px}
   #theme{width:34px;height:34px}
   .crbtn{width:34px;height:34px;padding:7px}

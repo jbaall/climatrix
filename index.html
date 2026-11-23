@@ -46,7 +46,10 @@
     <select id="lang" data-i18n-aria="nav.lang" aria-label="Langue">
       <option value="fr">FR</option><option value="en">EN</option><option value="ar">AR</option>
     </select>
-    <select id="role" data-i18n-aria="nav.role" aria-label="Profil">
+    <button type="button" class="btn ghost sm" id="auth-open" data-i18n-aria="auth.login" aria-label="Connexion"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5M15 12H3"/></svg><span class="auth-label" data-i18n="auth.login">Connexion</span></button>
+    <span class="auth-user" id="auth-user" hidden></span>
+    <button type="button" class="btn ghost sm" id="auth-signout" hidden data-i18n-aria="auth.signOut" aria-label="Déconnexion"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/></svg><span class="auth-label" data-i18n="auth.signOut">Déconnexion</span></button>
+    <select id="role" data-i18n-aria="nav.role" aria-label="Profil" hidden>
       <option value="CITOYEN" data-i18n="nav.citizen">Citoyen</option>
       <option value="MUNICIPALITE" data-i18n="nav.muni">Municipalité</option>
       <option value="PROTECTION_CIVILE" data-i18n="nav.pc">Protection Civile / Police</option>
@@ -72,6 +75,7 @@
   <nav class="tabs" aria-label="Navigation" data-i18n-aria="nav.menu">
     <button type="button" class="tab on" data-v="home" aria-current="page"><svg class="ico" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span class="ll" data-i18n="nav.home">Accueil</span><span class="ls" data-i18n="nav.s.home">Accueil</span></button>
     <button type="button" class="tab" data-v="map"><svg class="ico" viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg><span class="ll" data-i18n="nav.map">Carte Interactive</span><span class="ls" data-i18n="nav.s.map">Carte</span></button>
+    <button type="button" class="tab" data-v="dash" id="nav-dashboard" hidden><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="5" rx="1"/><rect x="13" y="10" width="8" height="11" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/></svg><span class="ll" data-i18n="nav.dashboard">Dashboard</span><span class="ls" data-i18n="nav.dashboard">Dashboard</span></button>
     <button type="button" class="tab" data-v="met"><svg class="ico" viewBox="0 0 24 24"><path d="M7 15a4 4 0 1 1 .9-7.9A5.5 5.5 0 0 1 18.5 9 3.5 3.5 0 0 1 18 16H7"/><path d="M8 19l-1 2M12 19l-1 2M16 19l-1 2"/></svg><span class="ll" data-i18n="nav.weather">Météo &amp; Alertes</span><span class="ls" data-i18n="nav.s.weather">Météo</span><i class="tdot" id="tdot" hidden></i></button>
     <button type="button" class="tab" data-v="his"><svg class="ico" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg><span class="ll" data-i18n="nav.history">Historique</span><span class="ls" data-i18n="nav.s.history">Historique</span></button>
     <button type="button" class="tab" data-v="ada"><svg class="ico" viewBox="0 0 24 24"><path d="M5 21c0-9 5-15 16-16-1 11-7 16-16 16z"/><path d="M5 21 14 12"/></svg><span class="ll" data-i18n="nav.adapt">Adaptation Climatique</span><span class="ls" data-i18n="nav.s.adapt">Adaptation</span></button>
@@ -170,6 +174,31 @@
 </div>
 </section>
 
+<!-- ============ DASHBOARD ============ -->
+<section class="view" id="v-dash">
+  <div class="phead">
+    <div><h2 data-i18n="dashboard.title">My dashboard</h2><p class="mu" id="dashboard-email"></p></div>
+    <label class="dashboard-role"><span data-i18n="dashboard.persona">Dashboard</span>
+      <select id="dashboard-role" data-i18n-aria="dashboard.persona" aria-label="Dashboard">
+        <option value="CITOYEN" data-i18n="nav.citizen">Citizen</option>
+        <option value="PROTECTION_CIVILE" data-i18n="nav.pc">Civil Protection / Police</option>
+        <option value="SOCIETE_CIVILE" data-i18n="nav.civil">Civil Society</option>
+        <option value="MUNICIPALITE" data-i18n="nav.muni">Municipality</option>
+      </select>
+    </label>
+    <label class="dashboard-role" id="dashboard-zone-wrap"><span data-i18n="dashboard.yourZone">My area</span>
+      <select id="dashboard-zone" data-i18n-aria="dashboard.yourZone" aria-label="My area"></select>
+    </label>
+  </div>
+  <div class="dash-hero clay">
+    <div><span class="eyebrow" id="dashboard-role-label"></span><h3 id="dashboard-heading"></h3><p class="mu" id="dashboard-summary"></p></div>
+    <div class="dash-current" id="dashboard-current"></div>
+  </div>
+  <div class="metrics" id="dashboard-metrics"></div>
+  <div class="clay pad"><h3 data-i18n="dashboard.priority">Priority areas</h3><div class="tablewrap"><table id="dashboard-table"></table></div></div>
+  <div class="clay pad"><h3 data-i18n="dashboard.actions">Recommended actions</h3><ul class="dashboard-actions" id="dashboard-actions"></ul></div>
+</section>
+
 <!-- ============ METEO ============ -->
 <section class="view" id="v-met">
   <div class="phead">
@@ -211,11 +240,6 @@
     <button type="button" class="btn" id="hadd" data-i18n="his.add">+ Rapport post-crise</button>
   </div>
   <div class="clay pad">
-    <div class="row" id="authrow" hidden>
-      <input id="authmail" type="email" data-i18n-ph="his.authPh" placeholder="E-mail municipal" autocomplete="email" data-i18n-aria="his.authPh" aria-label="E-mail municipal">
-      <button type="button" class="btn ghost" id="authbtn" data-i18n="his.authBtn">Lien magique</button>
-      <span class="mu" id="authst"></span>
-    </div>
     <div class="filters">
       <select id="hty" data-i18n-aria="his.type" aria-label="Type"><option value="" data-i18n="his.typeAll">Type: tous</option><option value="Inondation" data-i18n="his.flood">Inondation</option><option value="Îlot de Chaleur" data-i18n="his.heat">Îlot de Chaleur</option></select>
       <select id="hzo" data-i18n-aria="his.zone" aria-label="Zone"><option value="" data-i18n="his.zoneAll">Zone: toutes</option></select>
@@ -314,6 +338,30 @@
 </div>
 
 <div class="modal" id="mod" aria-hidden="true"><div class="clay" id="modc" role="dialog" aria-modal="true" aria-label="Fenêtre"></div></div>
+<div class="modal" id="auth-modal" aria-hidden="true">
+  <div class="clay" id="auth-modal-content" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+    <button type="button" class="x" id="auth-close" aria-label="Fermer" data-i18n-aria="auth.close">×</button>
+    <h3 id="auth-title" data-i18n="auth.login">Log in</h3>
+    <p class="mu" id="auth-setup" data-i18n="auth.setup">Configure Supabase in config.js to enable accounts.</p>
+    <form id="auth-form" class="form">
+      <label><span data-i18n="auth.email">Email</span><input id="auth-email" type="email" required autocomplete="email" data-i18n-ph="auth.emailPlaceholder" placeholder="you@example.com"></label>
+      <label><span data-i18n="auth.password">Password</span><input id="auth-password" type="password" required minlength="8" autocomplete="current-password"></label>
+      <label id="auth-role-wrap" hidden><span data-i18n="auth.chooseDashboard">Choose a dashboard</span>
+        <select id="auth-role">
+          <option value="CITOYEN" data-i18n="nav.citizen">Citizen</option>
+          <option value="PROTECTION_CIVILE" data-i18n="nav.pc">Civil Protection / Police</option>
+          <option value="SOCIETE_CIVILE" data-i18n="nav.civil">Civil Society</option>
+          <option value="MUNICIPALITE" data-i18n="nav.muni">Municipality</option>
+        </select>
+      </label>
+      <p class="mu small" id="auth-status" role="status" aria-live="polite"></p>
+      <div class="mact">
+        <button type="button" class="btn ghost" id="auth-mode-toggle" data-i18n="auth.needAccount">Create account</button>
+        <button type="submit" class="btn" id="auth-submit" data-i18n="auth.login">Log in</button>
+      </div>
+    </form>
+  </div>
+</div>
 
 <script src="config.js"></script>
 <script src="engine.js"></script>
