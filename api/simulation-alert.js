@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const webPush = require("web-push");
 const E = require("../engine.js");
+const FR_MEASURES = require("../i18n/fr.json").measures;
 const ZONES = JSON.parse(fs.readFileSync(path.join(__dirname, "../data/zones.geojson"), "utf8"));
 
 const PAGE_SIZE = 100;
@@ -14,6 +15,18 @@ const ROLE_NAMES = {
   PROTECTION_CIVILE: "Protection civile / police",
   SOCIETE_CIVILE: "Société civile",
   MUNICIPALITE: "Municipalité"
+};
+const ADAPTATION_MEASURES = {
+  flood: {
+    high: ["a1", "a2", "a3"],
+    other: ["b1", "b2", "b3"]
+  },
+  heat: ["c1", "c2", "c4"]
+};
+const MEASURES_BY_LEVEL = {
+  "Vigilance Jaune": 1,
+  "Alerte Orange": 2,
+  "Alerte Rouge": 3
 };
 
 function respond(res, status, body) {
@@ -37,16 +50,51 @@ function siteUrl() {
   if (url.protocol !== "https:" && url.hostname !== "localhost") throw new Error("SITE_URL must use HTTPS");
   return url;
 }
+function adaptationPlans(alert, zones, scenario) {
+  const zonesById = new Map(zones.map((zone) => [zone.id, zone]));
+  const plans = new Map();
+  for (const ranked of alert.rankedZones) {
+    const zone = zonesById.get(ranked.id);
+    if (!zone) continue;
+    const risk = E.score(zone, scenario.rain, scenario.temp);
+    const count = MEASURES_BY_LEVEL[risk.lv];
+    if (!count || plans.has(risk.h)) continue;
+    const measureIds = risk.h === "Chaleur"
+      ? ADAPTATION_MEASURES.heat
+      : Number(zone.f) >= 4 ? ADAPTATION_MEASURES.flood.high : ADAPTATION_MEASURES.flood.other;
+    plans.set(risk.h, {
+      hazard: risk.h,
+      level: risk.lv,
+      zone: ranked.name,
+      measures: measureIds.slice(0, count).map((id) => FR_MEASURES[id])
+    });
+  }
+  return [...plans.values()];
+}
 function alertEmail(user, scenario, zones, dashboardUrl) {
   const metadata = user.user_metadata || {};
   const role = ROLES.has(metadata.dashboard_role) ? metadata.dashboard_role : "CITOYEN";
   const alert = E.alertMessage({ role, zones, rain: scenario.rain, temp: scenario.temp, weatherOk: true });
   const actions = E.FR_ALERT.actions[role][alert.h === "Chaleur" ? "C" : "I"];
-  const measure = actions[alert.lv === "Alerte Rouge" ? 1 : 0];
-  const ranked = alert.rankedZones.map((zone, index) =>
-    `${index + 1}. ${zone.name} — ${zone.level} (score ${zone.score})`
-  );
-  const subject = `[SIMULATION] ${alert.lv} — Raoued`;
+  const action = actions[alert.lv === "Alerte Rouge" ? 1 : 0];
+  const zonesById = new Map(zones.map((zone) => [zone.id, zone]));
+  const ranked = alert.rankedZones.map((zone, index) => {
+    const detail = zonesById.get(zone.id);
+    const risk = detail && E.score(detail, scenario.rain, scenario.temp);
+    const hazard = risk ? risk.h : "Inondation";
+    return {
+      text: `${index + 1}. ${zone.name} — ${hazard}, ${zone.level} (score ${zone.score})`,
+      html: `<li><strong>${index + 1}. ${escapeHtml(zone.name)}</strong> — ${escapeHtml(hazard)}, ${escapeHtml(zone.level)} (score ${zone.score})</li>`
+    };
+  });
+  const plans = adaptationPlans(alert, zones, scenario);
+  const adaptationText = plans.length
+    ? plans.flatMap((plan) => [
+      `${plan.hazard} — ${plan.level} (${plan.zone})`,
+      ...plan.measures.map((measure) => `- ${measure}`)
+    ])
+    : ["Aucune mesure d’adaptation ciblée : le risque simulé est normal."];
+  const subject = `[SIMULATION] ${ROLE_NAMES[role]} — ${alert.lv} — ${alert.h}`;
   const text = [
     "SIMULATION D’ALERTE — ceci n’est pas une alerte réelle.",
     `Profil destinataire : ${ROLE_NAMES[role]}`,
@@ -55,16 +103,22 @@ function alertEmail(user, scenario, zones, dashboardUrl) {
     alert.text,
     "",
     "Zones classées du risque le plus élevé au plus faible :",
-    ...ranked,
+    ...ranked.map((zone) => zone.text),
     "",
-    `Mesure recommandée pour votre profil : ${measure}`,
+    "Mesures d’adaptation prioritaires selon le type et le niveau de risque :",
+    ...adaptationText,
+    "",
+    `Action de réponse recommandée pour votre profil : ${action}`,
     "",
     "Ouvrir votre compte Climatrix pour revoir ce scénario :",
     dashboardUrl
   ].join("\n");
-  const zoneItems = alert.rankedZones.map((zone, index) =>
-    `<li><strong>${index + 1}. ${escapeHtml(zone.name)}</strong> — ${escapeHtml(zone.level)} (score ${zone.score})</li>`
-  ).join("");
+  const zoneItems = ranked.map((zone) => zone.html).join("");
+  const adaptationHtml = plans.length
+    ? plans.map((plan) =>
+      `<h3>${escapeHtml(plan.hazard)} — ${escapeHtml(plan.level)} (${escapeHtml(plan.zone)})</h3><ul>${plan.measures.map((measure) => `<li>${escapeHtml(measure)}</li>`).join("")}</ul>`
+    ).join("")
+    : "<p>Aucune mesure d’adaptation ciblée : le risque simulé est normal.</p>";
   const html = [
     "<main style=\"font-family:Arial,sans-serif;line-height:1.55;color:#172033;max-width:680px;margin:auto\">",
     "<p style=\"padding:12px;background:#fff2cc;border:1px solid #e8ba44\"><strong>SIMULATION D’ALERTE — ceci n’est pas une alerte réelle.</strong></p>",
@@ -73,7 +127,8 @@ function alertEmail(user, scenario, zones, dashboardUrl) {
     `<p>${escapeHtml(alert.text)}</p>`,
     "<h2>Zones classées du risque le plus élevé au plus faible</h2>",
     `<ol>${zoneItems}</ol>`,
-    `<h2>Mesure recommandée pour votre profil</h2><p>${escapeHtml(measure)}</p>`,
+    `<h2>Mesures d’adaptation prioritaires selon le type et le niveau de risque</h2>${adaptationHtml}`,
+    `<h2>Action de réponse recommandée pour votre profil</h2><p>${escapeHtml(action)}</p>`,
     `<p><a href="${escapeHtml(dashboardUrl)}">Ouvrir votre compte Climatrix et revoir ce scénario</a></p>`,
     "</main>"
   ].join("");

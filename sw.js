@@ -1,4 +1,4 @@
-const CACHE = "climatrix-v9";
+const CACHE = "climatrix-v10";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -9,8 +9,18 @@ const APP_SHELL = [
   "./manifest.webmanifest",
   "./assets/climatrix-mark.png",
   "./assets/climatrix-wordmark.png",
+  "./assets/adaptation/flood-retention.jpg",
+  "./assets/adaptation/permeable-paving.jpg",
+  "./assets/adaptation/urban-trees.jpg",
+  "./assets/adaptation/agriculture.jpg",
+  "./data/zones.geojson",
+  "./data/sebkha-ariana.geojson",
+  "./i18n/fr.json",
+  "./i18n/en.json",
+  "./i18n/ar.json",
   "./vendor/leaflet.css",
-  "./vendor/leaflet.js"
+  "./vendor/leaflet.js",
+  "./vendor/chart.umd.min.js"
 ];
 
 self.addEventListener("install", (event) => {
@@ -21,7 +31,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) => Promise.all(keys
-      .filter((key) => key !== CACHE)
+      .filter((key) => key.startsWith("climatrix-") && key !== CACHE)
       .map((key) => caches.delete(key))))
   );
   self.clients.claim();
@@ -29,10 +39,26 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
-  event.respondWith(fetch(event.request).catch(async () => {
-    const cached = await caches.match(event.request);
-    return cached || caches.match("./index.html");
-  }));
+  const requestUrl = new URL(event.request.url);
+  if (requestUrl.origin !== self.location.origin) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    try {
+      const response = await fetch(event.request);
+      if (response.ok && response.type === "basic" && !requestUrl.pathname.includes("/api/")) {
+        await cache.put(event.request, response.clone());
+      }
+      return response;
+    } catch (error) {
+      const cached = await cache.match(event.request);
+      if (cached) return cached;
+      if (event.request.mode === "navigate") {
+        const appShell = await cache.match("./index.html");
+        if (appShell) return appShell;
+      }
+      return Response.error();
+    }
+  })());
 });
 
 self.addEventListener("push", (event) => {

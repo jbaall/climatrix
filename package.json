@@ -3,7 +3,7 @@
   "private": true,
   "description": "Raoued-ClimRisk static site, Vercel API, and Netlify functions",
   "scripts": {
-    "test": "node --test engine.test.js api/simulation-alert.test.js api/telegram-alert.test.js api/push-subscription.test.js",
+    "test": "node --test engine.test.js api/simulation-alert.test.js api/telegram-alert.test.js api/push-subscription.test.js sw.test.js",
     "start": "npx serve ."
   },
   "dependencies": {

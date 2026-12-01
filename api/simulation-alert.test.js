@@ -78,11 +78,55 @@ test("simulation email reaches only verified, opted-in recipients with ranked zo
     for (const name of ["Enkhilet", "Jaafar", "Raoued", "Sebkha", "Sidi Amor Bou Khtioua", "El Medina El Fadhla", "Borj El Touil"]) {
       assert.ok(message.text.includes(name), "email includes " + name);
     }
+    assert.match(message.text, /1\. Enkhilet — Inondation, Alerte Rouge \(score 20\)/);
+    assert.match(message.text, /Mesures d’adaptation prioritaires selon le type et le niveau de risque/);
+    assert.match(message.text, /Bassins de rétention paysagers/);
+    assert.doesNotMatch(message.text, /Corridors verts urbains|Arbres d’alignement à large canopée/);
+    const rankLines = message.text.split("Zones classées du risque le plus élevé au plus faible :\n")[1].split("\n\n")[0].split("\n");
+    const scores = rankLines.map((line) => Number(line.match(/score (\d+)/)[1]));
+    assert.deepEqual(scores, [...scores].sort((a, b) => b - a));
     assert.match(message.html, /open=dashboard/);
-    assert.match(message.text, /Mesure recommandée pour votre profil/);
+    assert.match(message.text, /https:\/\/climatrix\.example\.com\/\?open=dashboard/);
+    assert.match(message.text, /Action de réponse recommandée pour votre profil/);
   }
-  assert.ok(messages.some((message) => message.text.includes("Municipalité")));
-  assert.ok(messages.some((message) => message.text.includes("Citoyen")));
+  const municipal = messages.find((message) => message.to === "muni@example.com");
+  const citizen = messages.find((message) => message.to === "citizen@example.com");
+  assert.match(municipal.subject, /Municipalité/);
+  assert.match(municipal.text, /Déployer équipes voirie/);
+  assert.match(citizen.subject, /Citoyen/);
+  assert.match(citizen.text, /Évitez sous-sols/);
+  assert.notEqual(municipal.text, citizen.text);
+
+  const orangeResponse = await invoke({
+    rain: 12,
+    temp: 27,
+    simulationId: "123e4567-e89b-42d3-a456-426614174001"
+  });
+  assert.equal(orangeResponse.statusCode, 200);
+  const orangeMessages = messages.slice(2);
+  assert.equal(orangeMessages.length, 2);
+  for (const message of orangeMessages) {
+    assert.match(message.text, /Enkhilet — Inondation, Alerte Orange \(score 10\)/);
+    assert.match(message.text, /Bassins de rétention paysagers/);
+    assert.match(message.text, /Resize channels toward the Sebkha|Recalibrage des canaux vers la Sebkha/);
+    assert.doesNotMatch(message.text, /Chaussées drainantes/);
+  }
+
+  const heatResponse = await invoke({
+    rain: 0,
+    temp: 44,
+    simulationId: "123e4567-e89b-42d3-a456-426614174002"
+  });
+  assert.equal(heatResponse.statusCode, 200);
+  const heatMessages = messages.slice(4);
+  assert.equal(heatMessages.length, 2);
+  for (const message of heatMessages) {
+    assert.match(message.text, /1\. Jaafar — Chaleur, Alerte Rouge \(score 20\)/);
+    assert.match(message.text, /Corridors verts urbains/);
+    assert.match(message.text, /Arbres d’alignement à large canopée/);
+    assert.match(message.text, /Pergolas ombragées/);
+    assert.doesNotMatch(message.text, /Bassins de rétention paysagers|Recalibrage des canaux/);
+  }
 });
 
 test("simulation sends a background push to subscribed devices without email opt-in", async (t) => {

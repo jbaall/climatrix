@@ -25,13 +25,13 @@
 <link rel="stylesheet" href="vendor/leaflet.css">
 <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body class="auth-required">
 <a class="skip" href="#main" data-i18n="nav.skip">Aller au contenu</a>
 <div class="bg" aria-hidden="true"></div>
 <div id="tip" role="tooltip"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 
-<div id="app">
+<div id="app" hidden inert aria-hidden="true">
 <header class="topbar clay">
   <button type="button" class="iconbtn menu-toggle" id="nav-toggle" aria-label="Ouvrir la navigation" aria-expanded="false" aria-controls="nav-drawer" data-i18n-aria="nav.openMenu">
     <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
@@ -43,7 +43,7 @@
 
   <div class="tools">
     <button type="button" class="live" id="livep" data-st="load"><i></i><span id="livet">…</span></button>
-    <select id="lang" data-i18n-aria="nav.lang" aria-label="Langue">
+    <select id="lang" data-lang-select data-i18n-aria="nav.lang" aria-label="Langue">
       <option value="fr">FR</option><option value="en">EN</option><option value="ar">AR</option>
     </select>
     <button type="button" class="btn ghost sm" id="auth-open" data-i18n-aria="auth.login" aria-label="Connexion"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5M15 12H3"/></svg><span class="auth-label" data-i18n="auth.login">Connexion</span></button>
@@ -81,6 +81,12 @@
     <button type="button" class="tab" data-v="ada"><svg class="ico" viewBox="0 0 24 24"><path d="M5 21c0-9 5-15 16-16-1 11-7 16-16 16z"/><path d="M5 21 14 12"/></svg><span class="ll" data-i18n="nav.adapt">Adaptation Climatique</span><span class="ls" data-i18n="nav.s.adapt">Adaptation</span></button>
     <button type="button" class="tab" data-v="sds"><svg class="ico" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M2 20h20"/></svg><span class="ll" data-i18n="nav.sdss">Tableau de Bord SDSS</span><span class="ls" data-i18n="nav.s.sdss">SDSS</span></button>
   </nav>
+  <label class="mobile-language" for="lang-mobile">
+    <span data-i18n="nav.lang">Language</span>
+    <select id="lang-mobile" data-lang-select data-i18n-aria="nav.lang" aria-label="Langue">
+      <option value="fr">FR</option><option value="en">EN</option><option value="ar">AR</option>
+    </select>
+  </label>
 </aside>
 
 <div id="simb" role="alert"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17v.5"/></svg><span data-i18n="sim.banner">⚠ Mode simulation actif : ces valeurs sont fictives, pas des mesures.</span> <button type="button" class="btn sm" id="simx" data-i18n="sim.back">Revenir au direct</button></div>
@@ -102,6 +108,7 @@
     <aside class="now" id="now" aria-live="polite"></aside>
   </div>
   <div class="kpis" id="kpis"></div>
+  <p class="mu small seed-notice" id="home-data-note" data-i18n="home.seedNotice" hidden>Données SIG indicatives : susceptibilité, décomptes d’enjeux et priorités P1 non validés.</p>
 
   <h2 class="sec" data-i18n="home.method">Comment l’alerte est calculée</h2>
   <div class="method">
@@ -137,11 +144,6 @@
   </div>
   <div class="mstat clay"><span id="cxy">36.9300 N · 10.1800 E</span></div>
   <div class="hint clay" id="hint" data-i18n="map.hint">👆 Cliquez sur une zone pour ouvrir sa fiche · glissez pour déplacer · molette pour zoomer</div>
-  <div class="risk-hud clay" id="risk-hud" aria-label="Indications cartographiques">
-    <div class="risk-hud-head"><b id="risk-hud-title">Indications</b><span class="risk-status" id="risk-status">Provisoire</span></div>
-    <div class="risk-scale" id="risk-scale"></div>
-    <div class="risk-source" id="risk-source">Source : fichier GeoJSON chargé</div>
-  </div>
   <div class="dock clay">
     <div class="dhead">
       <button type="button" class="btn ghost sm" id="bk" data-i18n="map.back">← Tunisie</button>
@@ -166,6 +168,7 @@
       <h4 data-i18n="map.legend">Légende</h4>
       <div class="lg" id="lg"></div>
       <div class="mu" id="lgc"></div>
+      <div class="map-source mu small" data-i18n="map.geojsonSource">Source: loaded zone GeoJSON</div>
       <div class="raster-note mu" id="raster-note" role="status" aria-live="polite"></div>
       <div class="rb" id="wmini"></div>
       <div class="dact">
@@ -187,8 +190,8 @@
       <input type="checkbox" id="dashboard-email-alerts">
       <span data-i18n="auth.emailAlertsOptIn">Email me simulation alerts</span>
     </label>
-    <label class="dashboard-role"><span data-i18n="dashboard.persona">Dashboard</span>
-      <select id="dashboard-role" data-i18n-aria="dashboard.persona" aria-label="Dashboard">
+    <label class="dashboard-role"><span data-i18n="dashboard.persona">Afficher comme</span>
+      <select id="dashboard-role" data-i18n-aria="dashboard.persona" aria-label="Afficher comme">
         <option value="CITOYEN" data-i18n="nav.citizen">Citizen</option>
         <option value="PROTECTION_CIVILE" data-i18n="nav.pc">Civil Protection / Police</option>
         <option value="SOCIETE_CIVILE" data-i18n="nav.civil">Civil Society</option>
@@ -200,7 +203,7 @@
     </label>
   </div>
   <div class="dash-hero clay">
-    <div><span class="eyebrow" id="dashboard-role-label"></span><h3 id="dashboard-heading"></h3><p class="mu" id="dashboard-summary"></p></div>
+    <div><span class="eyebrow" id="dashboard-role-label"></span><h3 id="dashboard-heading"></h3><p class="mu" id="dashboard-summary"></p><p class="mu small" data-i18n="dashboard.personaNote">Ce choix modifie uniquement la présentation du tableau de bord ; il ne donne aucun droit d’accès.</p></div>
     <div class="dash-current" id="dashboard-current"></div>
   </div>
   <div class="metrics" id="dashboard-metrics"></div>
@@ -215,10 +218,16 @@
     <div><h2 data-i18n="wx.title">Télémétrie météo — Raoued (36.9569 N, 10.1915 E)</h2><p class="mu" id="wsrc"></p></div>
     <button type="button" class="btn ghost" id="wref" data-i18n="wx.refresh">↻ Actualiser</button>
   </div>
+  <div class="metrics">
+    <div class="clay metric card"><span class="mlab"><i style="--c:#f97316">🌡</i><span data-i18n="wx.temp">Température</span></span><div class="big" id="gt"></div><div class="mu" id="gtmax"></div></div>
+    <div class="clay metric card"><span class="mlab"><i style="--c:#0ea5e9">💨</i><span data-i18n="wx.wind">Vent</span></span><div class="mrow"><div class="big" id="gw"></div><svg class="compass" width="56" height="56" viewBox="-30 -30 60 60" aria-hidden="true"><circle r="26" fill="none" stroke="currentColor" stroke-opacity=".25" stroke-width="2"/><text y="-17" text-anchor="middle" font-size="8" fill="currentColor" opacity=".6">N</text><g id="arrow"><path d="M0-22L7 8 0 3-7 8z" fill="#0284c7"/></g></svg></div></div>
+    <div class="clay metric card"><span class="mlab"><i style="--c:#3b82f6">🌧</i><span data-i18n="wx.rain">Cumul de pluie sur 24 h</span></span><div class="big" id="gr"></div></div>
+    <div class="clay metric card"><span class="mlab"><i style="--c:#ef4444">⚠</i><span data-i18n="wx.alert">Alerte maximale</span></span><div id="gal" class="galert"></div></div>
+  </div>
   <section class="clay device-notify" aria-labelledby="device-notify-title">
     <div class="device-copy">
       <h3 id="device-notify-title" data-i18n="device.title">Alertes sur votre appareil</h3>
-      <p class="mu" data-i18n="device.description">Autorisez Climatrix à afficher les alertes dans les notifications de votre appareil.</p>
+      <p class="mu" data-i18n="device.description">Autorisez les notifications et activez le son pour les alertes en direct ou une simulation démarrée sur cet appareil.</p>
       <p class="mu small" id="device-notify-status" role="status" aria-live="polite"></p>
     </div>
     <div class="device-actions">
@@ -226,15 +235,9 @@
       <label class="sound-toggle"><input type="checkbox" id="device-notify-sound" checked><span data-i18n="device.sound">Émettre un son pour les nouvelles alertes</span></label>
     </div>
   </section>
-  <div class="metrics">
-    <div class="clay metric card"><span class="mlab"><i style="--c:#f97316">🌡</i><span data-i18n="wx.temp">Température</span></span><div class="big" id="gt"></div><div class="mu" id="gtmax"></div></div>
-    <div class="clay metric card"><span class="mlab"><i style="--c:#0ea5e9">💨</i><span data-i18n="wx.wind">Vent</span></span><div class="mrow"><div class="big" id="gw"></div><svg class="compass" width="56" height="56" viewBox="-30 -30 60 60" aria-hidden="true"><circle r="26" fill="none" stroke="currentColor" stroke-opacity=".25" stroke-width="2"/><text y="-17" text-anchor="middle" font-size="8" fill="currentColor" opacity=".6">N</text><g id="arrow"><path d="M0-22L7 8 0 3-7 8z" fill="#0284c7"/></g></svg></div></div>
-    <div class="clay metric card"><span class="mlab"><i style="--c:#3b82f6">🌧</i><span data-i18n="wx.rain">Cumul de pluie sur 24 h</span></span><div class="big" id="gr"></div></div>
-    <div class="clay metric card"><span class="mlab"><i style="--c:#ef4444">⚠</i><span data-i18n="wx.alert">Alerte maximale</span></span><div id="gal" class="galert"></div></div>
-  </div>
   <div class="clay pad">
     <h3 data-i18n="wx.forecast">Prévision 24 h</h3>
-    <div class="chartwrap"><svg id="spark" viewBox="0 0 520 170" role="img" aria-label="Prévision"></svg></div>
+    <div class="chartwrap"><svg id="spark" viewBox="0 0 520 170" role="img" aria-label="Prévision" data-i18n-aria="wx.chartLabel"></svg></div>
   </div>
   <div class="clay pad">
     <h3 data-i18n="wx.danger">Danger dynamique par zone (susceptibilité × météo)</h3>
@@ -257,24 +260,26 @@
       <input type="date" id="hd1" data-i18n-aria="his.from" aria-label="Du">
       <input type="date" id="hd2" data-i18n-aria="his.to" aria-label="Au">
     </div>
-    <div class="tablewrap"><table id="htab"></table></div>
+    <p class="table-scroll-hint mu" data-i18n="his.scrollHint">Swipe horizontally to see every column.</p>
+    <div class="tablewrap" tabindex="0" role="region" data-i18n-aria="his.tableRegion" aria-label="Scrollable risk history table"><table id="htab"></table></div>
   </div>
 </section>
 
 <!-- ============ ADAPTATION ============ -->
 <section class="view" id="v-ada">
   <div class="phead"><div><h2 data-i18n="ada.title">Matrice d’adaptation spatialisée</h2></div></div>
+  <p class="mu small seed-notice" id="ada-data-note" data-i18n="home.seedNotice" hidden>Données SIG indicatives : susceptibilité, décomptes d’enjeux et priorités P1 non validés.</p>
   <div class="amat" id="amat"></div>
 </section>
 
 <!-- ============ SDSS ============ -->
 <section class="view" id="v-sds">
   <div class="sgrid">
-    <div class="clay pad card"><h3 data-i18n="sds.imr">1 · Indice Multi-Exposition (IMR = 0,55·Inond. + 0,45·ICU)</h3><p class="mu" data-i18n="sds.imrHint">Cliquez une zone pour l’ouvrir sur la carte.</p><div id="imr"></div></div>
+    <div class="clay pad card"><h3 data-i18n="sds.imr">1 · Indice Multi-Exposition (IMR = 0,55·Inond. + 0,45·ICU)</h3><p class="mu" data-i18n="sds.imrHint">Indicative susceptibility ranking, not a live alert. Select a zone to locate it on the map.</p><div id="imr"></div></div>
     <div class="clay pad card">
       <h3 data-i18n="sds.assets">2 · Actifs urbains exposés</h3>
-      <p class="mu" data-i18n="sds.assetsHint">Barres ramenées à une échelle 0–100. Le survol affiche la valeur réelle.</p>
-      <p class="mu small" data-i18n="sds.provisional">Les indicateurs ne sont pas un inventaire validé.</p>
+      <p class="mu" id="assets-hint" data-i18n="sds.assetsHint">Bars are scaled to 0–100. Hover to see the real value.</p>
+      <p class="mu small" id="asset-empty" data-i18n="sds.assetsUnavailable" hidden>No validated geolocated asset inventory is available. Illustrative figures are hidden until verified data is provided.</p>
       <div id="charts">
         <div class="chartbox" dir="ltr"><canvas id="barCh"></canvas></div>
         <div class="chartbox" dir="ltr"><canvas id="polCh"></canvas></div>
@@ -284,7 +289,7 @@
     <div class="clay pad card">
       <h3 data-i18n="sds.filter">3 · Filtre multicritère</h3>
       <label class="ck sw"><input type="checkbox" id="f1"><span data-i18n="sds.f1">Isoler Inondation ≥ 4 ET ICU ≥ 4</span></label>
-      <label class="ck sw"><input type="checkbox" id="f2"><span data-i18n="sds.f2">Zones avec écoles exposées (≥ 3)</span></label>
+      <label class="ck sw"><input type="checkbox" id="f2"><span data-i18n="sds.f2">Zones avec 3 équipements sensibles indicatifs ou plus</span></label>
       <div class="mini" id="mm"></div>
       <div id="bud" class="budget"></div>
     </div>
@@ -321,7 +326,7 @@
     <button type="button" class="btn ghost sm" id="p44">🔥 <span data-i18n="sim.heat">Canicule 44 °C</span></button>
     <button type="button" class="btn ghost sm" id="p0">⟲ <span data-i18n="sim.reset">Réinitialiser</span></button>
   </div>
-  <button type="button" class="btn" id="sim-email-send" hidden data-i18n="sim.emailSend">Envoyer cette alerte de simulation par e-mail</button>
+  <p class="mu small sim-email-status" id="sim-email-status" role="status" aria-live="polite" hidden></p>
   <h4 data-i18n="nav.role">Profil</h4>
   <div class="seg" id="roles">
     <button type="button" data-r="CITOYEN" data-i18n="nav.citizen">Citoyen</button>
@@ -350,30 +355,55 @@
 </div>
 
 <div class="modal" id="mod" aria-hidden="true"><div class="clay" id="modc" role="dialog" aria-modal="true" aria-label="Fenêtre"></div></div>
-<div class="modal" id="auth-modal" aria-hidden="true">
-  <div class="clay" id="auth-modal-content" role="dialog" aria-modal="true" aria-labelledby="auth-title">
-    <button type="button" class="x" id="auth-close" aria-label="Fermer" data-i18n-aria="auth.close">×</button>
-    <h3 id="auth-title" data-i18n="auth.login">Log in</h3>
-    <p class="mu" id="auth-setup" data-i18n="auth.setup">Configure Supabase in config.js to enable accounts.</p>
-    <form id="auth-form" class="form">
-      <label><span data-i18n="auth.email">Email</span><input id="auth-email" type="email" required autocomplete="email" data-i18n-ph="auth.emailPlaceholder" placeholder="you@example.com"></label>
-      <label><span data-i18n="auth.password">Password</span><input id="auth-password" type="password" required minlength="8" autocomplete="current-password"></label>
-      <label id="auth-role-wrap" hidden><span data-i18n="auth.chooseDashboard">Choose a dashboard</span>
-        <select id="auth-role">
-          <option value="CITOYEN" data-i18n="nav.citizen">Citizen</option>
-          <option value="PROTECTION_CIVILE" data-i18n="nav.pc">Civil Protection / Police</option>
-          <option value="SOCIETE_CIVILE" data-i18n="nav.civil">Civil Society</option>
-          <option value="MUNICIPALITE" data-i18n="nav.muni">Municipality</option>
-        </select>
-      </label>
-      <p class="mu small" id="auth-status" role="status" aria-live="polite"></p>
-      <div class="mact">
-        <button type="button" class="btn ghost" id="auth-mode-toggle" data-i18n="auth.needAccount">Create account</button>
-        <button type="button" class="btn ghost" id="auth-resend" hidden data-i18n="auth.resendConfirmation">Resend confirmation</button>
-        <button type="button" class="btn ghost" id="auth-forgot" hidden data-i18n="auth.forgotPassword">Forgot password?</button>
-        <button type="submit" class="btn" id="auth-submit" data-i18n="auth.login">Log in</button>
+<div class="modal auth-gate on" id="auth-modal" aria-hidden="false">
+  <div class="auth-layout">
+    <section class="auth-story" aria-labelledby="auth-page-title">
+      <div class="auth-brand">
+        <img class="brand-mark" src="assets/climatrix-mark.png" alt="">
+        <img class="brand-wordmark" src="assets/climatrix-wordmark.png" alt="Climatrix">
       </div>
-    </form>
+      <p class="auth-kicker" data-i18n="auth.pageEyebrow">Climate resilience workspace</p>
+      <h1 id="auth-page-title" data-i18n="auth.pageTitle">Know the risk. Prepare the response.</h1>
+      <p class="auth-lead" data-i18n="auth.pageDescription">A local climate-risk workspace for Raoued, bringing live weather, mapped zones and practical adaptation guidance together.</p>
+      <div class="auth-features">
+        <div><span>01</span><p><strong data-i18n="auth.featureMapTitle">See risk by zone</strong><small data-i18n="auth.featureMapText">Explore the interactive map and compare local exposure.</small></p></div>
+        <div><span>02</span><p><strong data-i18n="auth.featureWeatherTitle">Follow changing weather</strong><small data-i18n="auth.featureWeatherText">Review live forecast values and their modeled alert levels.</small></p></div>
+        <div><span>03</span><p><strong data-i18n="auth.featureActionTitle">Plan practical action</strong><small data-i18n="auth.featureActionText">Find adaptation measures matched to the hazard and risk.</small></p></div>
+      </div>
+      <p class="auth-data-note" data-i18n="auth.dataNote">Risk indicators are provisional and intended for demonstration, not operational decisions.</p>
+    </section>
+    <div class="clay auth-card" id="auth-modal-content" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+      <button type="button" class="x" id="auth-close" aria-label="Fermer" data-i18n-aria="auth.close" hidden>×</button>
+      <div class="auth-card-head">
+        <div>
+          <p class="auth-card-kicker" data-i18n="auth.welcome">Secure access</p>
+          <h2 id="auth-title" data-i18n="auth.login">Log in</h2>
+        </div>
+        <select id="auth-lang" data-lang-select data-i18n-aria="nav.lang" aria-label="Language">
+          <option value="fr">FR</option><option value="en">EN</option><option value="ar">AR</option>
+        </select>
+      </div>
+      <p class="mu" id="auth-setup" role="status" aria-live="polite" data-i18n="auth.checking">Checking secure account access…</p>
+      <form id="auth-form" class="form" hidden>
+        <label><span data-i18n="auth.email">Email</span><input id="auth-email" type="email" required autocomplete="email" data-i18n-ph="auth.emailPlaceholder" placeholder="you@example.com"></label>
+        <label><span data-i18n="auth.password">Password</span><input id="auth-password" type="password" required minlength="8" autocomplete="current-password"></label>
+        <label id="auth-role-wrap" hidden><span data-i18n="auth.chooseDashboard">Choose a dashboard</span>
+          <select id="auth-role">
+            <option value="CITOYEN" data-i18n="nav.citizen">Citizen</option>
+            <option value="PROTECTION_CIVILE" data-i18n="nav.pc">Civil Protection / Police</option>
+            <option value="SOCIETE_CIVILE" data-i18n="nav.civil">Civil Society</option>
+            <option value="MUNICIPALITE" data-i18n="nav.muni">Municipality</option>
+          </select>
+        </label>
+        <p class="mu small" id="auth-status" role="status" aria-live="polite"></p>
+        <div class="mact">
+          <button type="button" class="btn ghost" id="auth-mode-toggle" data-i18n="auth.needAccount">Create account</button>
+          <button type="button" class="btn ghost" id="auth-resend" hidden data-i18n="auth.resendConfirmation">Resend confirmation</button>
+          <button type="button" class="btn ghost" id="auth-forgot" hidden data-i18n="auth.forgotPassword">Forgot password?</button>
+          <button type="submit" class="btn" id="auth-submit" data-i18n="auth.login">Log in</button>
+        </div>
+      </form>
+    </div>
   </div>
 </div>
 
