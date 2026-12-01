@@ -19,7 +19,7 @@ Work **one task at a time** (section 7). Do not ask Cursor to "rewrite the app":
 
 It combines static spatial susceptibility (5-class **flood risk** and **urban heat island (UHI/ICU)** maps, per zone) with **live weather** to produce alerts for 4 user profiles: *Citoyen, Municipalité, Protection Civile/Police, Société Civile*, plus an adaptation catalogue, an alert history, and a municipal decision dashboard.
 
-Seven zones (names are the keys used everywhere): Enkhilet, Jaafar, Raoued Plage, Sidi Amor / Sebkha, Cité El Ghazala, Hessiane, Borj Touil.
+Six OSM land sectors and Sebkha, using the labels from the supplied reference map: Enkhilet, Jaafar, Raoued, Sidi Amor Bou Khtioua, Sebkha, El Medina El Fadhla, Borj El Touil.
 
 Weather point: lat 36.9569, lon 10.1915. Timezone Africa/Tunis.
 
@@ -51,7 +51,7 @@ A headless-browser smoke test (no internet) showed: the page loads with **no Jav
 - Arabic/RTL rendering.
 
 ### Data reality check (important)
-- `data/zones.geojson` uses actual OpenStreetMap administrative imada boundaries (source relation IDs are in each feature). The project labels include aliases: Enkhilet → Nkhilet; Raoued Plage → Raoued; Sidi Amor / Sebkha → Sidi Bou Khtiwa; Cité El Ghazala → El Ghazela; Hessiane → El Medina El Fadhla (confirm this last mapping). These are real administrative boundaries, but may not match study-specific neighborhood boundaries. Risk classes and indicators remain mock/provisional.
+- `data/zones.geojson` uses OSM boundaries for the six land sectors and the latest supplied reference map for Sebkha's outer boundary and all label anchors. The OSM water body remains a separate overlay in `data/sebkha-ariana.geojson`. Risk classes and indicators remain mock/provisional.
 - `routes_exposees_km`, `enjeux_sensibles`, `residentiel_pct` are **placeholder numbers**. The budget formula `IMR × 120 k TND` is a placeholder too.
 - The owner will replace the file with a QGIS export. The app must keep working with it (see contract, section 4).
 
@@ -160,7 +160,7 @@ Per feature `properties`:
 1. `npx serve .` → open http://localhost:3000, DevTools console must stay clean.
 2. All 6 tabs open; map loads (with key); zone click opens the drawer; Escape closes it.
 3. Weather tab shows a "mis à jour à HH:MM" line; the ↻ button refreshes; with network off it shows "Météo indisponible".
-4. Crisis panel: "Orage 60 mm" → red alerts on Enkhilet, Sidi Amor, Raoued Plage; the yellow simulation banner appears; "Revenir au direct" restores real data.
+4. Crisis panel: "Orage 60 mm" → red alerts on Enkhilet, Sidi Amor Bou Khtioua, Raoued; the yellow simulation banner appears; "Revenir au direct" restores real data.
 5. "Canicule 44 °C" → red heat alert on Jaafar (UHI 5 amplification).
 6. Historique: add a report (date required), refresh the page, it is still there; try `<b>x</b>` in a text field, it must display as text, not bold.
 7. Dashboard filter "Inondation ≥ 4 ET ICU ≥ 4" isolates Enkhilet and Jaafar; the export modal copies text.
@@ -177,7 +177,7 @@ alwaysApply: true
 - Never put user/data strings into innerHTML without esc().
 - Never expose secrets in client code (no Telegram token). Secrets live in Netlify env vars.
 - Alert rules and thresholds are defined in CURSOR_BRIEF.md section 5: do not change them.
-- Keep the zone names exactly: Enkhilet, Jaafar, Raoued Plage, Sidi Amor / Sebkha, Cité El Ghazala, Hessiane, Borj Touil.
+- Use the latest supplied map's labels exactly: Enkhilet, Jaafar, Raoued, Sidi Amor Bou Khtioua, Sebkha, El Medina El Fadhla, and Borj El Touil.
 - Make minimal edits. Do not reformat unrelated code. Show diffs. One task per change.
 - Simulated values must always be visibly marked as simulation.
 ```

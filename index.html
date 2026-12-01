@@ -150,8 +150,13 @@
     <div class="dbody">
       <div class="search"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="q" list="zl" data-i18n-ph="map.search" placeholder="Rechercher une zone…" autocomplete="off" data-i18n-aria="map.search" aria-label="Rechercher une zone"></div>
       <datalist id="zl"></datalist>
-      <h4 data-i18n="map.byLevel">Zones par niveau d’alerte (Inond. · ICU)</h4>
+      <h4 data-i18n="map.byLevel">Zones par indicateur</h4>
       <div id="zlist" role="listbox" data-i18n-aria="map.byLevel" aria-label="Zones par niveau d’alerte"></div>
+      <h4 data-i18n="map.displayMode">Mode d’affichage</h4>
+      <div class="seg s3" id="map-modes">
+        <button type="button" data-mapmode="alerts" class="on" data-i18n="map.alertMode">Alertes météo</button>
+        <button type="button" data-mapmode="susceptibility" data-i18n="map.susceptibilityMode">Susceptibilité</button>
+      </div>
       <h4 data-i18n="map.layer">Couche</h4>
       <div class="seg" id="layers"><button type="button" data-l="f" class="on" data-i18n="map.flood">Inondation</button><button type="button" data-l="u" data-i18n="map.heat">Îlots de chaleur</button><button type="button" data-l="m" data-i18n="map.multi">Multi-risques</button><button type="button" data-l="e" data-i18n="map.assets">Enjeux urbains</button></div>
       <h4 data-i18n="map.base">Fond de carte</h4>
@@ -178,6 +183,10 @@
 <section class="view" id="v-dash">
   <div class="phead">
     <div><h2 data-i18n="dashboard.title">My dashboard</h2><p class="mu" id="dashboard-email"></p></div>
+    <label class="dashboard-email-alerts dashboard-role" id="dashboard-email-alerts-wrap" hidden>
+      <input type="checkbox" id="dashboard-email-alerts">
+      <span data-i18n="auth.emailAlertsOptIn">Email me simulation alerts</span>
+    </label>
     <label class="dashboard-role"><span data-i18n="dashboard.persona">Dashboard</span>
       <select id="dashboard-role" data-i18n-aria="dashboard.persona" aria-label="Dashboard">
         <option value="CITOYEN" data-i18n="nav.citizen">Citizen</option>
@@ -195,6 +204,7 @@
     <div class="dash-current" id="dashboard-current"></div>
   </div>
   <div class="metrics" id="dashboard-metrics"></div>
+  <p class="mu small" id="dashboard-data-note"></p>
   <div class="clay pad"><h3 data-i18n="dashboard.priority">Priority areas</h3><div class="tablewrap"><table id="dashboard-table"></table></div></div>
   <div class="clay pad"><h3 data-i18n="dashboard.actions">Recommended actions</h3><ul class="dashboard-actions" id="dashboard-actions"></ul></div>
 </section>
@@ -264,6 +274,7 @@
     <div class="clay pad card">
       <h3 data-i18n="sds.assets">2 · Actifs urbains exposés</h3>
       <p class="mu" data-i18n="sds.assetsHint">Barres ramenées à une échelle 0–100. Le survol affiche la valeur réelle.</p>
+      <p class="mu small" data-i18n="sds.provisional">Les indicateurs ne sont pas un inventaire validé.</p>
       <div id="charts">
         <div class="chartbox" dir="ltr"><canvas id="barCh"></canvas></div>
         <div class="chartbox" dir="ltr"><canvas id="polCh"></canvas></div>
@@ -310,6 +321,7 @@
     <button type="button" class="btn ghost sm" id="p44">🔥 <span data-i18n="sim.heat">Canicule 44 °C</span></button>
     <button type="button" class="btn ghost sm" id="p0">⟲ <span data-i18n="sim.reset">Réinitialiser</span></button>
   </div>
+  <button type="button" class="btn" id="sim-email-send" hidden data-i18n="sim.emailSend">Envoyer cette alerte de simulation par e-mail</button>
   <h4 data-i18n="nav.role">Profil</h4>
   <div class="seg" id="roles">
     <button type="button" data-r="CITOYEN" data-i18n="nav.citizen">Citoyen</button>
@@ -357,6 +369,8 @@
       <p class="mu small" id="auth-status" role="status" aria-live="polite"></p>
       <div class="mact">
         <button type="button" class="btn ghost" id="auth-mode-toggle" data-i18n="auth.needAccount">Create account</button>
+        <button type="button" class="btn ghost" id="auth-resend" hidden data-i18n="auth.resendConfirmation">Resend confirmation</button>
+        <button type="button" class="btn ghost" id="auth-forgot" hidden data-i18n="auth.forgotPassword">Forgot password?</button>
         <button type="submit" class="btn" id="auth-submit" data-i18n="auth.login">Log in</button>
       </div>
     </form>
@@ -367,6 +381,6 @@
 <script src="engine.js"></script>
 <script src="vendor/chart.umd.min.js"></script>
 <script src="vendor/leaflet.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=reference-zones-v3"></script>
 </body>
 </html>

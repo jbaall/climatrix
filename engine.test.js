@@ -93,8 +93,36 @@ test("municipal message matches the French template", () => {
   const msg = E.alertMessage({ role: "MUNICIPALITE", rain: 60, temp: 20, weatherOk: true });
   assert.equal(
     msg.text,
-    "[ALERTE ROUGE — INONDATION] cumul 60 mm. Priorité d’intervention : Enkhilet. Zones critiques : Enkhilet & Raoued Plage. Actions : Déployer équipes voirie, curage d’urgence des exutoires Sebkha, activer la cellule communale."
+    "[ALERTE ROUGE — INONDATION] cumul 60 mm. Priorité d’intervention : Enkhilet. Zones critiques : Enkhilet & Raoued. Actions : Déployer équipes voirie, curage d’urgence des exutoires Sebkha, activer la cellule communale."
   );
+});
+
+test("simulation ranking lists every zone from highest to lowest risk", () => {
+  const result = E.alertMessage({ role: "MUNICIPALITE", rain: 60, temp: 20, weatherOk: true });
+  assert.deepEqual(result.rankedZones.map((zone) => zone.name), [
+    "Enkhilet",
+    "Raoued",
+    "Sebkha",
+    "Sidi Amor Bou Khtioua",
+    "Jaafar",
+    "El Medina El Fadhla",
+    "Borj El Touil"
+  ]);
+  assert.deepEqual(result.rankedZones.map((zone) => zone.score), [20, 20, 20, 20, 16, 12, 8]);
+});
+
+test("simulation ranking uses susceptibility to break equal dynamic scores", () => {
+  const result = E.alertMessage({
+    role: "MUNICIPALITE",
+    rain: 60,
+    temp: 20,
+    weatherOk: true,
+    zones: [
+      { id: "lower", n: "Lower", ll: [10, 36], f: 5, u: 1, imr: 3 },
+      { id: "higher", n: "Higher", ll: [10.1, 36.1], f: 5, u: 5, imr: 5 }
+    ]
+  });
+  assert.deepEqual(result.rankedZones.map((zone) => zone.name), ["Higher", "Lower"]);
 });
 
 test("fr.json alert catalog matches the built-in French copy", () => {
@@ -138,18 +166,42 @@ test("geojson validation never throws and accepts the seed file", () => {
   const fc = JSON.parse(fs.readFileSync(path.join(__dirname, "data", "zones.geojson"), "utf8"));
   const ok = E.validateCollection(fc);
   assert.deepEqual(ok.warnings, []);
-  assert.equal(ok.count, 8);
+  assert.equal(ok.count, 7);
   assert.ok(ok.updates.some((u) => u.id === "seb"));
+  const alias = E.validateCollection({
+    type: "FeatureCollection",
+    features: [{
+      type: "Feature",
+      properties: { nom_zone: "Nkhilet", risque_inondation: 2, risque_icu: 2 },
+      geometry: { type: "Polygon", coordinates: [[[10, 36], [10.1, 36], [10.1, 36.1], [10, 36]]] }
+    }]
+  });
+  assert.equal(alias.updates[0].id, "enk");
 });
 
-test("seed zone polygons retain their OpenStreetMap administrative sources", () => {
+test("seed zone polygons retain their mapped sources and reference labels", () => {
   const fc = JSON.parse(fs.readFileSync(path.join(__dirname, "data", "zones.geojson"), "utf8"));
+  const water = JSON.parse(fs.readFileSync(path.join(__dirname, "data", "sebkha-ariana.geojson"), "utf8"));
   assert.equal(fc.meta.status, "seed");
   assert.match(fc.meta.geometry_source, /OpenStreetMap/);
-  assert.equal(fc.features.length, 8);
+  assert.equal(fc.features.length, 7);
+  assert.deepEqual(fc.features.map((feature) => feature.properties.nom_zone), [
+    "Enkhilet",
+    "Jaafar",
+    "Raoued",
+    "Sidi Amor Bou Khtioua",
+    "El Medina El Fadhla",
+    "Borj El Touil",
+    "Sebkha"
+  ]);
   for (const feature of fc.features) {
-    assert.ok(Number.isInteger(feature.properties.osm_relation));
-    assert.ok(feature.properties.osm_nom);
+    if (feature.properties.code_zone === "seb") {
+      assert.equal(feature.properties.water_osm_way, 49730150);
+      assert.match(feature.properties.boundary_source, /carte de référence/i);
+    } else {
+      assert.ok(Number.isInteger(feature.properties.osm_relation));
+      assert.ok(feature.properties.osm_nom);
+    }
     assert.ok(["Polygon", "MultiPolygon"].includes(feature.geometry.type));
     const polygons = feature.geometry.type === "Polygon"
       ? [feature.geometry.coordinates]
@@ -161,4 +213,40 @@ test("seed zone polygons retain their OpenStreetMap administrative sources", () 
       }
     }
   }
+  const sebkha = fc.features.find((feature) => feature.properties.code_zone === "seb");
+  const outerRing = sebkha.geometry.coordinates[0];
+  const pointInRing = ([x, y], ring) => {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [xi, yi] = ring[i], [xj, yj] = ring[j];
+      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  };
+  for (const feature of fc.features) {
+    const point = [feature.properties.lon, feature.properties.lat];
+    const polygons = feature.geometry.type === "Polygon"
+      ? [feature.geometry.coordinates]
+      : feature.geometry.coordinates;
+    assert.ok(polygons.some((polygon) =>
+      pointInRing(point, polygon[0]) && !polygon.slice(1).some((hole) => pointInRing(point, hole))
+    ), feature.properties.nom_zone + " label should be inside its zone");
+  }
+  const pointInOrNearRing = (point, ring) => {
+    const scale = Math.cos(point[1] * Math.PI / 180);
+    for (let i = 1; i < ring.length; i++) {
+      const a = [ring[i - 1][0] * scale, ring[i - 1][1]];
+      const b = [ring[i][0] * scale, ring[i][1]];
+      const p = [point[0] * scale, point[1]];
+      const dx = b[0] - a[0], dy = b[1] - a[1];
+      const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy)));
+      if (Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy)) <= 0.00025) return true;
+    }
+    return pointInRing(point, ring);
+  };
+  assert.ok(pointInRing([sebkha.properties.lon, sebkha.properties.lat], outerRing));
+  const waterRing = water.features[0].geometry.coordinates[0];
+  for (const point of waterRing) assert.ok(pointInOrNearRing(point, outerRing), "the mapped water body stays inside or at the traced boundary");
+  const labels = new Map(fc.features.map((feature) => [feature.properties.code_zone, [feature.properties.lon, feature.properties.lat]]));
+  for (const zone of E.ZBASE) assert.deepEqual(zone.ll, labels.get(zone.id));
 });

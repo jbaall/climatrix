@@ -7,6 +7,6 @@ alwaysApply: true
 - Never put user/data strings into innerHTML without esc().
 - Never expose secrets in client code (no Telegram token). Secrets live in Netlify env vars.
 - Alert rules and thresholds are defined in CURSOR_BRIEF.md section 5: do not change them.
-- Keep the zone names exactly: Enkhilet, Jaafar, Raoued Plage, Sidi Amor / Sebkha, Cité El Ghazala, Hessiane, Borj Touil.
+- Use the latest supplied reference map's names for map zones: Enkhilet, Jaafar, Raoued, Sidi Amor Bou Khtioua, Sebkha, El Medina El Fadhla, and Borj El Touil.
 - Make minimal edits. Do not reformat unrelated code. Show diffs. One task per change.
 - Simulated values must always be visibly marked as simulation.

@@ -7,9 +7,14 @@ window.RCR_CONFIG = {
   LON: 10.1915,
   // Actualisation automatique de la météo (minutes)
   REFRESH_MINUTES: 10,
-  // Fonction serveur d'envoi Telegram (Netlify). Laissez tel quel si vous déployez sur Netlify.
-  ALERT_ENDPOINT: "/.netlify/functions/alert",
+  // Vercel endpoint; use "/.netlify/functions/alert" for a Netlify-only deployment.
+  ALERT_ENDPOINT: "/api/telegram-alert",
+  // Vercel function that emails opted-in users when an authorized simulation starts.
+  SIMULATION_EMAIL_ENDPOINT: "/api/simulation-alert",
+  PUSH_SUBSCRIPTION_ENDPOINT: "/api/push-subscription",
+  // Public VAPID key only; generate a matching private key for Vercel environment variables.
+  VAPID_PUBLIC_KEY: "",
   // Supabase Auth and shared history. Use the public anon key, never a service-role key.
-  SUPABASE_URL: "https://vvortnvztyapspqxdzfp.supabase.co",
-  SUPABASE_ANON_KEY: "sb_publishable_LAK1qOu4BsGRV4Umx907wg_vIpKQbpf"
+  SUPABASE_URL: "https://lcisthhtkpggeymyagzp.supabase.co",
+  SUPABASE_ANON_KEY: "sb_publishable_CSk9CzzYcRBwxnE1U_yQSA_C5MZERtb"
 };

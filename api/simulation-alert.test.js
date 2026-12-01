@@ -1,0 +1,177 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const handler = require("./simulation-alert.js");
+const webPush = require("web-push");
+
+const originalEnv = {};
+const envValues = {
+  SUPABASE_URL: "https://example.supabase.co",
+  SUPABASE_ANON_KEY: "anon-test-key",
+  SUPABASE_SERVICE_ROLE_KEY: "service-test-key",
+  RESEND_API_KEY: "resend-test-key",
+  EMAIL_FROM: "Climatrix <alerts@example.com>",
+  SITE_URL: "https://climatrix.example.com",
+  SIMULATION_ADMIN_EMAILS: "dispatcher@example.com"
+};
+Object.keys(envValues).forEach((key) => { originalEnv[key] = process.env[key]; });
+
+function installEnvironment() {
+  Object.keys(envValues).forEach((key) => { process.env[key] = envValues[key]; });
+}
+function mockResponse(body, status) {
+  return { ok: status >= 200 && status < 300, status, json: async () => body };
+}
+async function invoke(body) {
+  const result = { statusCode: 0, body: null, headers: {} };
+  const res = {
+    setHeader(name, value) { result.headers[name] = value; },
+    status(code) { result.statusCode = code; return this; },
+    json(payload) { result.body = payload; return this; }
+  };
+  await handler({
+    method: "POST",
+    headers: { authorization: "Bearer user-access-token" },
+    body
+  }, res);
+  return result;
+}
+
+test("simulation email reaches only verified, opted-in recipients with ranked zones and a dashboard link", async (t) => {
+  installEnvironment();
+  const previousFetch = global.fetch;
+  const messages = [];
+  global.fetch = async (url, options) => {
+    if (String(url).endsWith("/auth/v1/user")) {
+      return mockResponse({ id: "sender-id", email: "dispatcher@example.com", email_confirmed_at: "2026-01-01T00:00:00Z" }, 200);
+    }
+    if (String(url).includes("/auth/v1/admin/users")) {
+      return mockResponse({ users: [
+        { id: "sender-id", email: "dispatcher@example.com", email_confirmed_at: "2026-01-01T00:00:00Z", user_metadata: { dashboard_role: "MUNICIPALITE", simulation_alerts_opt_in: true } },
+        { id: "municipal-id", email: "muni@example.com", email_confirmed_at: "2026-01-01T00:00:00Z", user_metadata: { dashboard_role: "MUNICIPALITE", simulation_alerts_opt_in: true } },
+        { id: "citizen-id", email: "citizen@example.com", confirmed_at: "2026-01-01T00:00:00Z", user_metadata: { dashboard_role: "CITOYEN", simulation_alerts_opt_in: true } },
+        { id: "unverified-id", email: "unverified@example.com", user_metadata: { simulation_alerts_opt_in: true } },
+        { id: "opted-out-id", email: "opted-out@example.com", email_confirmed_at: "2026-01-01T00:00:00Z", user_metadata: { simulation_alerts_opt_in: false } }
+      ] }, 200);
+    }
+    if (url === "https://api.resend.com/emails") {
+      messages.push(JSON.parse(options.body));
+      return mockResponse({ id: "email-id" }, 200);
+    }
+    throw new Error("Unexpected request URL: " + url);
+  };
+  t.after(() => { global.fetch = previousFetch; });
+
+  const response = await invoke({
+    rain: 60,
+    temp: 27,
+    simulationId: "123e4567-e89b-42d3-a456-426614174000"
+  });
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(response.body, {
+    ok: true, sent: 2, failed: 0, pushSent: 0, pushFailed: 0, pushConfigured: false, pushError: false
+  });
+  assert.equal(messages.length, 2);
+  assert.deepEqual(messages.map((message) => message.to).sort(), ["citizen@example.com", "muni@example.com"]);
+  for (const message of messages) {
+    assert.match(message.subject, /^\[SIMULATION\]/);
+    assert.match(message.text, /ceci n’est pas une alerte réelle/i);
+    for (const name of ["Enkhilet", "Jaafar", "Raoued", "Sebkha", "Sidi Amor Bou Khtioua", "El Medina El Fadhla", "Borj El Touil"]) {
+      assert.ok(message.text.includes(name), "email includes " + name);
+    }
+    assert.match(message.html, /open=dashboard/);
+    assert.match(message.text, /Mesure recommandée pour votre profil/);
+  }
+  assert.ok(messages.some((message) => message.text.includes("Municipalité")));
+  assert.ok(messages.some((message) => message.text.includes("Citoyen")));
+});
+
+test("simulation sends a background push to subscribed devices without email opt-in", async (t) => {
+  installEnvironment();
+  const previousFetch = global.fetch;
+  const previousSendNotification = webPush.sendNotification;
+  const previousVapid = {
+    VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY,
+    VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY,
+    VAPID_SUBJECT: process.env.VAPID_SUBJECT
+  };
+  const keys = webPush.generateVAPIDKeys();
+  process.env.VAPID_PUBLIC_KEY = keys.publicKey;
+  process.env.VAPID_PRIVATE_KEY = keys.privateKey;
+  process.env.VAPID_SUBJECT = "mailto:alerts@example.com";
+  const pushes = [];
+  webPush.sendNotification = async (subscription, payload) => {
+    pushes.push({ subscription, message: JSON.parse(payload) });
+  };
+  global.fetch = async (url) => {
+    if (String(url).endsWith("/auth/v1/user")) {
+      return mockResponse({ id: "sender-id", email: "dispatcher@example.com", email_confirmed_at: "2026-01-01T00:00:00Z" }, 200);
+    }
+    if (String(url).includes("/auth/v1/admin/users")) {
+      return mockResponse({ users: [
+        { id: "sender-id", email: "dispatcher@example.com", email_confirmed_at: "2026-01-01T00:00:00Z" },
+        { id: "push-user", email: "push@example.com", email_confirmed_at: "2026-01-01T00:00:00Z" }
+      ] }, 200);
+    }
+    if (String(url).includes("/rest/v1/device_push_subscriptions")) {
+      return mockResponse([{
+        user_id: "push-user",
+        dashboard_role: "PROTECTION_CIVILE",
+        endpoint: "https://push.example.test/device",
+        p256dh: "push-public-key",
+        auth: "push-auth-key"
+      }], 200);
+    }
+    throw new Error("Unexpected request URL: " + url);
+  };
+  t.after(() => {
+    global.fetch = previousFetch;
+    webPush.sendNotification = previousSendNotification;
+    Object.keys(previousVapid).forEach((key) => {
+      if (previousVapid[key] === undefined) delete process.env[key];
+      else process.env[key] = previousVapid[key];
+    });
+  });
+
+  const response = await invoke({
+    rain: 60,
+    temp: 27,
+    simulationId: "123e4567-e89b-42d3-a456-426614174000"
+  });
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.body.sent, 0);
+  assert.equal(response.body.pushSent, 1);
+  assert.equal(pushes.length, 1);
+  assert.match(pushes[0].message.title, /^\[SIMULATION\]/);
+  assert.match(pushes[0].message.body, /Sidi Amor Bou Khtioua/);
+  assert.match(pushes[0].message.body, /Mesure recommandée/);
+});
+
+test("simulation email rejects senders outside the configured allowlist", async (t) => {
+  installEnvironment();
+  const previousFetch = global.fetch;
+  let emailSent = false;
+  global.fetch = async (url) => {
+    if (url.endsWith("/auth/v1/user")) {
+      return mockResponse({ id: "sender-id", email: "other@example.com", email_confirmed_at: "2026-01-01T00:00:00Z" }, 200);
+    }
+    if (url === "https://api.resend.com/emails") emailSent = true;
+    throw new Error("Unexpected request URL: " + url);
+  };
+  t.after(() => { global.fetch = previousFetch; });
+
+  const response = await invoke({
+    rain: 60,
+    temp: 27,
+    simulationId: "123e4567-e89b-42d3-a456-426614174000"
+  });
+  assert.equal(response.statusCode, 403);
+  assert.equal(response.body.code, "sender_not_allowed");
+  assert.equal(emailSent, false);
+});
+
+test.after(() => {
+  Object.keys(envValues).forEach((key) => {
+    if (originalEnv[key] === undefined) delete process.env[key];
+    else process.env[key] = originalEnv[key];
+  });
+});

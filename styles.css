@@ -411,6 +411,9 @@ details.tg input,details.tg .btn{margin-top:8px;width:100%}
 .auth-user[hidden],#auth-open[hidden],#auth-signout[hidden]{display:none}
 .dashboard-role{display:grid;gap:4px;min-width:170px;color:var(--mu);font-size:12px;font-weight:600}
 .dashboard-role select{font-size:13px}
+.dashboard-email-alerts{display:flex;align-items:center;gap:8px;min-width:0}
+.dashboard-email-alerts[hidden]{display:none}
+.dashboard-email-alerts input{width:16px;height:16px;accent-color:var(--ac)}
 .dash-hero{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:22px;margin-bottom:14px;border-inline-start:4px solid var(--ac)}
 .dash-hero h3{margin:10px 0 5px;font-size:clamp(20px,3vw,28px)}
 .dash-hero p{margin:0;max-width:680px}

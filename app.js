@@ -29,7 +29,7 @@ function t(key, vars) {
     return typeof v === "string" ? v : undefined;
   };
   let s = read(I18N[S.lang]);
-  if (s == null) s = read(I18N.fr);
+  if (s == null && S.lang === "ar") s = read(I18N.en);
   if (s == null) s = key;
   if (vars) Object.keys(vars).forEach((k) => { s = s.split("{" + k + "}").join(String(vars[k])); });
   return s;
@@ -45,7 +45,6 @@ const rlLabel = (v) => {
   return pack[v] || E.FR_ALERT.rl[v] || "";
 };
 const bd = (text, color) => `<span class="badge" style="background:${color}">${text}</span>`;
-const bud = (z) => Math.round(z.imr * 120);
 const prioOf = (z) => (z.imr >= 4 ? "P1" : z.imr >= 3 ? "P2" : t("prio.watch"));
 
 const Z = E.ZBASE.map((z) => Object.assign({}, z, { ll: z.ll.slice() }));
@@ -55,29 +54,23 @@ function refreshZone(z) {
   z.mu = z.u >= 4 ? MA.C : MA.P;
 }
 Z.forEach((z, i) => { z.i = i; z.rings = []; z.cc = [z.ll[1], z.ll[0]]; refreshZone(z); });
-const ROADS = [["pla", "sid", "enk", "jaa", "gha"], ["bor", "hes", "enk"]];
-
-let H = [
-  { d: "2018-10-17", t: "Inondation", z: "Enkhilet, Raoued Plage", p: "68 mm / 4 h", l: "Alerte Rouge", v: "Pompage Protection Civile, coupure préventive de la route côtière, assistance à 45 foyers." },
-  { d: "2020-09-10", t: "Inondation", z: "Jaafar, Sidi Amor", p: "54 mm / 3 h", l: "Alerte Rouge", v: "Débouchage des regards pluviaux, déviation du trafic vers l’axe El Ghazala." },
-  { d: "2023-07-24", t: "Îlot de Chaleur", z: "Jaafar, Cité El Ghazala", p: "46,8 °C (air)", l: "Alerte Rouge", v: "Campagne de sensibilisation Croissant Rouge, points d’hydratation, veille sanitaire." },
-  { d: "2024-01-19", t: "Inondation", z: "Bordure Sebkha, Enkhilet", p: "41 mm / 2 h", l: "Alerte Orange", v: "Surveillance du niveau de la Sebkha, camions hydrocureurs municipaux." }
-];
-try { const j = JSON.parse(localStorage.getItem("rcr_h")); if (Array.isArray(j) && j.length) H = j; } catch (e) {}
+let H = [];
+try { const j = JSON.parse(localStorage.getItem("rcr_h")); if (Array.isArray(j)) H = j; } catch (e) {}
 
 const S = {
   lvl: "tn", l: "f", op: 0.25, sel: null, role: "CITOYEN", cz: "enk", lang: "fr", bm: "roadmap",
-  rain: 0, temp: 20, tmax: null, tmaxLive: null, wind: null, dir: 290, hr: [],
-  run: 0, live: true, ok: false, src: "", prevSig: "", alertSig: "", dstat: "", msg: ""
+  rain: 0, temp: 20, tmax: null, tmaxLive: null, wind: null, dir: 290, hr: [], mapMode: "alerts",
+  run: 0, live: true, ok: false, src: "", prevSig: "", alertSig: "", dstat: "", msg: "",
+  simulationEmailSent: false, simulationEmailSending: false, simulationId: null
 };
-const N = { enabled: false, sound: true, lastSig: null, audio: null };
+const N = { enabled: false, sound: true, lastSig: null, lastSimulationAlertId: null, audio: null, pushSubscribed: false };
 const APP_ROLES = ["CITOYEN", "PROTECTION_CIVILE", "SOCIETE_CIVILE", "MUNICIPALITE"];
 let MX = null;              // active map adapter (Google or Leaflet)
 let CB = null, tnM = null;  // commune bounds, national Raoued marker
 let RASTER_ACTIVE = false;
 const zOv = [], ovAg = [], zoneBoundaryOv = [];
 const sbkOv = [];
-let SEBKHA_RINGS = [], sbkLabel = null;
+let SEBKHA_RINGS = [];
 let barChart = null, polChart = null, chartSig = "", sb = null;
 let authMode = "login";
 
@@ -163,9 +156,13 @@ function closeAuth(restoreFocus) {
   if (restoreFocus !== false) $("#auth-open").focus();
 }
 function renderAuthMode() {
-  $("#auth-title").textContent = t(authMode === "login" ? "auth.login" : "auth.signUp");
-  $("#auth-submit").textContent = t(authMode === "login" ? "auth.login" : "auth.signUp");
-  $("#auth-mode-toggle").textContent = t(authMode === "login" ? "auth.needAccount" : "auth.haveAccount");
+  const recovering = authMode === "recovery";
+  $("#auth-title").textContent = t(recovering ? "auth.recovery" : authMode === "login" ? "auth.login" : "auth.signUp");
+  $("#auth-submit").textContent = t(recovering ? "auth.setPassword" : authMode === "login" ? "auth.login" : "auth.signUp");
+  $("#auth-mode-toggle").textContent = t(authMode === "signup" ? "auth.haveAccount" : "auth.needAccount");
+  $("#auth-mode-toggle").hidden = recovering;
+  $("#auth-resend").hidden = authMode !== "login";
+  $("#auth-forgot").hidden = authMode !== "login";
   $("#auth-role-wrap").hidden = authMode !== "signup";
   $("#auth-password").autocomplete = authMode === "login" ? "current-password" : "new-password";
 }
@@ -180,7 +177,29 @@ function updateAuthUi() {
   if (user) S.role = validRole(user.user_metadata && user.user_metadata.dashboard_role);
   $("#dashboard-role").value = validRole(S.role);
   $("#dashboard-email").textContent = user ? user.email || "" : "";
+  const alertPreference = $("#dashboard-email-alerts");
+  if (alertPreference) {
+    alertPreference.checked = !!(user && user.user_metadata && user.user_metadata.simulation_alerts_opt_in === true);
+    alertPreference.disabled = !user;
+    $("#dashboard-email-alerts-wrap").hidden = !user;
+  }
   renderAuthMode();
+}
+function restoreSimulationFromAccountLink() {
+  const params = new URLSearchParams(location.search);
+  if (params.get("open") !== "dashboard" || params.get("simulation") !== "1") return false;
+  const rain = Number(params.get("rain")), temp = Number(params.get("temp"));
+  if (!Number.isFinite(rain) || rain < 0 || rain > 90 || !Number.isFinite(temp) || temp < 22 || temp > 47) return false;
+  S.live = false;
+  S.ok = true;
+  S.rain = rain;
+  S.temp = temp;
+  S.tmax = temp;
+  S.src = t("wx.sim");
+  S.simulationEmailSent = true;
+  S.simulationId = null;
+  sync();
+  return true;
 }
 function renderDashboard() {
   if (!$("#v-dash")) return;
@@ -236,6 +255,7 @@ function renderDashboard() {
       [t("dashboard.metricRain"), S.ok ? esc(fr(S.rain)) + " mm" : "—", "#38bdf8"]
     ]
   }[role];
+  $("#dashboard-data-note").textContent = t("dashboard.seedNotice");
   $("#dashboard-metrics").innerHTML = metrics.map(([label, value, color]) =>
     `<div class="clay metric card"><span class="mlab">${esc(label)}</span><b class="big" style="color:${color}">${value}</b></div>`
   ).join("");
@@ -254,7 +274,8 @@ function renderDashboard() {
 const col = (z, l) => l == "f" ? RC[z.f] : l == "u" ? RC[z.u] : l == "m" ? RC[Math.max(1, Math.min(5, Math.round(z.imr)))] : ["", "#bae6fd", "#7dd3fc", "#38bdf8", "#0ea5e9", "#0369a1"][Math.min(5, Math.max(1, z.sc))];
 const val = (z, l) => l == "f" ? z.f : l == "u" ? z.u : l == "m" ? z.imr : z.sc;
 const layerLevel = (z, l) => E.layerLevel(z, l, S.rain, alertTemp());
-const mapCol = (z, l) => S.ok && l !== "e" ? LC[layerLevel(z, l)] : col(z, l);
+const useAlertMap = () => S.ok && S.mapMode === "alerts";
+const mapCol = (z, l) => useAlertMap() && l !== "e" ? LC[layerLevel(z, l)] : col(z, l);
 const ll = (c) => ({ lat: c[0], lng: c[1] });
 function bboxOf(pts) {
   const b = { s: 90, w: 180, n: -90, e: -180 };
@@ -320,7 +341,7 @@ function setRasterNote(state) {
       loading: "Chargement de la couche raster…",
       ready: "Couche raster chargée depuis le SIG.",
       current: "Couleurs = niveau d’alerte calculé avec la météo prévue.",
-      mock: "Limites administratives OSM réelles · couleurs et indicateurs provisoires.",
+      mock: "Limites terrestres OSM · emprise Sebkha issue de la carte de référence · couleurs et indicateurs provisoires.",
       missing: "Raster absent. Exportez des tuiles PNG transparentes depuis QGIS vers data/tiles/flood, heat ou multi.",
       unsupported: "Les couches raster QGIS sont disponibles avec le fond OpenStreetMap."
     },
@@ -328,7 +349,7 @@ function setRasterNote(state) {
       loading: "Loading raster layer…",
       ready: "Raster layer loaded from GIS tiles.",
       current: "Colors show alert levels calculated from the forecast.",
-      mock: "Real OSM administrative boundaries · mock colors and indicators.",
+      mock: "OSM land-sector boundaries · Sebkha outline from the reference map · mock colors and indicators.",
       missing: "Raster missing. Export transparent PNG tiles from QGIS to data/tiles/flood, heat, or multi.",
       unsupported: "QGIS raster overlays are available with the OpenStreetMap basemap."
     },
@@ -336,7 +357,7 @@ function setRasterNote(state) {
       loading: "جارٍ تحميل طبقة الراستر…",
       ready: "تم تحميل طبقة الراستر من بيانات GIS.",
       current: "الألوان تبيّن مستوى التنبيه المحسوب من توقعات الطقس.",
-      mock: "حدود إدارية حقيقية من OSM · الألوان والمؤشرات تجريبية.",
+      mock: "حدود القطاعات البرية من OSM · محيط السبخة من الخريطة المرجعية · ألوان ومؤشرات تجريبية.",
       missing: "طبقة الراستر غير موجودة. صدّر بلاطات PNG شفافة من QGIS إلى data/tiles/flood أو heat أو multi.",
       unsupported: "طبقات الراستر متاحة مع خريطة OpenStreetMap."
     }
@@ -345,14 +366,14 @@ function setRasterNote(state) {
 }
 function labelValue(z) {
   if (S.l === "e") return z.sc + " " + t("map.equip");
-  if (S.ok) return lvLabel(layerLevel(z, S.l));
+  if (useAlertMap()) return lvLabel(layerLevel(z, S.l));
   if (S.l === "m") return "IMR " + fr(z.imr);
   return (S.l === "f" ? t("map.floodShort") : t("map.uhiShort")) + " " + val(z, S.l) + "/5";
 }
 function labelText(z) { return z.n + " · " + labelValue(z); }
 function labelHtml(z) {
   const g = dang(z);
-  const pulse = g.s >= 8 ? SONAR(g.s >= 12 ? "" : "o") : "";
+  const pulse = useAlertMap() && g.s >= 8 ? SONAR(g.s >= 12 ? "" : "o") : "";
   return `<span class="glab">${pulse}<b>${esc(z.n)}</b><small>${esc(labelValue(z))}</small></span>`;
 }
 
@@ -574,12 +595,12 @@ function showTip(ev, z) {
   const tip = $("#tip");
   const d = ev || {};
   const g = dang(z);
-  const lv = S.ok ? (S.l === "e" ? g.lv : layerLevel(z, S.l)) : null;
+  const lv = useAlertMap() ? (S.l === "e" ? g.lv : layerLevel(z, S.l)) : null;
   const x = Math.min((d.clientX || 0) + 16, innerWidth - 230);
   const y = Math.min((d.clientY || 0) + 16, innerHeight - 90);
   tip.style.cssText = "display:block;left:" + x + "px;top:" + y + "px";
   tip.innerHTML = "<b>" + esc(z.n) + "</b><br>" + esc(t("tip.meta", { f: z.f, u: z.u })) + "<br>" +
-    bd(esc(S.ok ? lvLabel(lv) : t("map.wxNA")), S.ok ? LC[lv] : "#94a3b8");
+    bd(esc(useAlertMap() ? lvLabel(lv) : S.ok ? t("map.seedValues") : t("map.wxNA")), useAlertMap() ? LC[lv] : "#94a3b8");
 }
 const hideTip = () => { $("#tip").style.display = "none"; };
 function styleZ(z) {
@@ -608,29 +629,22 @@ async function loadSebkha() {
   const rings = feature && feature.geometry && feature.geometry.type === "Polygon"
     ? feature.geometry.coordinates
     : null;
-  if (!Array.isArray(rings) || !rings.length) throw new Error("Invalid Ariana Sebkha polygon");
+  if (!Array.isArray(rings) || !rings.length) throw new Error("Invalid Sebkha Ariana polygon");
   SEBKHA_RINGS = rings.map((ring) => {
-    if (!Array.isArray(ring) || ring.length < 4) throw new Error("Invalid Ariana Sebkha ring");
+    if (!Array.isArray(ring) || ring.length < 4) throw new Error("Invalid Sebkha Ariana ring");
     return ring.map((point) => {
       if (!Array.isArray(point) || !Number.isFinite(+point[0]) || !Number.isFinite(+point[1])) {
-        throw new Error("Invalid Ariana Sebkha coordinates");
+        throw new Error("Invalid Sebkha Ariana coordinates");
       }
       return [+point[1], +point[0]];
     });
   });
 }
 function drawSebkha() {
-  const seb = Z.find((z) => z.id === "seb");
-  if (seb && seb.rings && seb.rings.length) return;
   if (!MX || !SEBKHA_RINGS.length || sbkOv.length) return;
   const area = MX.poly(SEBKHA_RINGS, { interactive: false });
-  area.style({ fill: "#38bdf8", fo: 0.2, sw: 1.5, so: 1, sc: "#000000", z: 2 });
-  sbkLabel = MX.html(
-    [36.915242, 10.2261909],
-    `<span class="glab">${esc(t("map.sebkha"))}</span>`,
-    {}
-  );
-  sbkOv.push(area, sbkLabel);
+  area.style({ fill: "#38bdf8", fo: 0.2, sw: 1, so: 0.7, sc: "#0284c7", z: 2 });
+  sbkOv.push(area);
   sbkOv.forEach((o) => o.show(S.lvl === "rd"));
 }
 function buildZones() {
@@ -704,44 +718,25 @@ function back() {
 }
 function drawMap() {
   zlist();
-  if (sbkLabel) sbkLabel.set(`<span class="glab">${esc(t("map.sebkha"))}</span>`);
-  if (MX && MX.risk) MX.risk(S.l, S.op, S.ok && S.l !== "e");
-  else if (S.l !== "e") setRasterNote(S.ok ? "current" : "unsupported");
+  if (MX && MX.risk) MX.risk(S.l, S.op, useAlertMap() && S.l !== "e");
+  else if (S.l !== "e") setRasterNote(useAlertMap() ? "current" : "unsupported");
   const top = ranked()[0];
   $("#wmini").innerHTML = S.ok
     ? "🌡 " + fr(S.temp.toFixed(0)) + " °C · 💨 " + (S.wind == null ? t("wx.nd") : S.wind + " km/h") + " · 🌧 " + fr(S.rain) + " mm<br><span class=\"mu\">" + esc(t("map.alertMax")) + " : </span>" + bd(esc(lvLabel(top.g.lv)), LC[top.g.lv])
     : "<span class=\"mu\">" + esc(t("map.wxNA")) + "</span>";
-  const currentStatus = S.ok && S.l !== "e";
+  const currentStatus = useAlertMap() && S.l !== "e";
   $("#lg").innerHTML = S.l === "e"
     ? "<div style='background:#bae6fd'>" + esc(t("map.few")) + "</div><div style='background:#38bdf8'>" + esc(t("map.mid")) + "</div><div style='background:#0369a1;color:#fff'>" + esc(t("map.many")) + "</div>"
     : currentStatus
       ? ["Normal", "Vigilance Jaune", "Alerte Orange", "Alerte Rouge"].map((level) => `<div style="background:${LC[level]}">${esc(lvLabel(level))}</div>`).join("")
       : [1, 2, 3, 4, 5].map((i) => `<div style="background:${RC[i]}">${i}</div>`).join("");
-  $("#lgc").textContent = t(currentStatus ? "legend.current" : "legend." + S.l);
+  $("#lgc").textContent = t(currentStatus ? "legend.current" : "legend." + S.l) + (currentStatus ? "" : " · " + t("map.provisional"));
   if (!S.zr || !MX) return;
   Z.forEach(styleZ);
-  Z.forEach((z) => { if (z.lab) z.lab.show(S.l === "e"); });
+  const on = S.lvl === "rd";
+  Z.forEach((z) => { if (z.lab) z.lab.show(on); });
   ovAg.forEach((o) => o.show(false));
   ovAg.length = 0;
-  if (S.l === "e") {
-    ROADS.forEach((r) => {
-      for (let i = 0; i < r.length - 1; i++) {
-        const a = Z.find((z) => z.id === r[i]);
-        const b = Z.find((z) => z.id === r[i + 1]);
-        if (!a || !b) continue;
-        ovAg.push(MX.dash([a.cc, b.cc], Math.max(a.f, b.f) >= 4 ? "#dc2626" : "#64748b"));
-      }
-    });
-    Z.forEach((z) => {
-      for (let k = 0; k < z.sc; k++) {
-        const a = k * 2.4 + z.i;
-        const d = 0.0042 + k * 0.0008;
-        ovAg.push(MX.html([z.cc[0] + Math.sin(a) * d, z.cc[1] + Math.cos(a) * d * 1.2], `<span class="emo">${k % 3 === 2 ? "🏥" : "🏫"}</span>`, {}));
-      }
-    });
-  }
-  const on = S.lvl === "rd";
-  ovAg.forEach((o) => o.show(on));
 }
 function mapShow() {
   if (!MX) return;
@@ -754,7 +749,7 @@ function mapShow() {
 function rbox(z, g) {
   const advice = !S.ok ? t("map.wxNA") : g.lv === "Normal" ? t("rolebox.ok") : (g.h === "Chaleur" ? t("rolebox.heat") : t("rolebox.flood"));
   const html = t("rolebox." + S.role, {
-    bud: bud(z), prio: prioOf(z), lat: z.ll[1], lon: z.ll[0], km: z.km, sc: z.sc, res: z.res,
+    prio: prioOf(z), lat: z.ll[1], lon: z.ll[0], km: z.km, sc: z.sc, res: z.res,
     water: z.u >= 4 ? t("rolebox.water") : "", low: z.f >= 4 ? t("rolebox.low") : "", advice
   });
   return `<div class="rb">${html}</div>`;
@@ -827,9 +822,9 @@ function zlist() {
   const el = $("#zlist");
   if (!el) return;
   el.innerHTML = ranked().map(({ z, g }) => {
-    const lv = S.ok ? (S.l === "e" ? g.lv : layerLevel(z, S.l)) : null;
-    const value = S.ok ? lvLabel(lv) : z.f + " · " + z.u;
-    return `<button type="button" class="zrow${S.sel === z.id ? " on" : ""}" role="option" aria-selected="${S.sel === z.id}" data-z="${z.id}" title="${esc(S.ok ? lvLabel(lv) : t("map.wxNA"))}"><i class="dt" style="background:${S.ok ? LC[lv] : "#94a3b8"}"></i><span style="flex:1">${esc(z.n)}</span><span class="mu">${esc(value)}</span></button>`;
+    const lv = useAlertMap() ? (S.l === "e" ? g.lv : layerLevel(z, S.l)) : null;
+    const value = useAlertMap() ? lvLabel(lv) : S.ok ? `${z.f}/5 · ${z.u}/5` : t("map.wxNA");
+    return `<button type="button" class="zrow${S.sel === z.id ? " on" : ""}" role="option" aria-selected="${S.sel === z.id}" data-z="${z.id}" title="${esc(value)}"><i class="dt" style="background:${useAlertMap() ? LC[lv] : "#94a3b8"}"></i><span style="flex:1">${esc(z.n)}</span><span class="mu">${esc(value)}</span></button>`;
   }).join("");
   el.querySelectorAll(".zrow").forEach((b) => { b.onclick = () => pick(b.dataset.z); });
 }
@@ -842,7 +837,7 @@ function fillZones() {
   $("#dashboard-zone").innerHTML = Z.map((z) => `<option value="${z.id}">${esc(z.n)}</option>`).join("");
   $("#dashboard-zone").value = [...$("#dashboard-zone").options].some((o) => o.value === dashboardZone) ? dashboardZone : S.cz;
   const cur = $("#hzo").value;
-  $("#hzo").innerHTML = `<option value="">${esc(t("his.zoneAll"))}</option>` + Z.map((z) => `<option>${esc(z.n.split(" ")[0])}</option>`).join("");
+  $("#hzo").innerHTML = `<option value="">${esc(t("his.zoneAll"))}</option>` + Z.map((z) => `<option>${esc(z.n)}</option>`).join("");
   $("#hzo").value = cur;
 }
 
@@ -909,7 +904,7 @@ function afterMapInit() {
 }
 function teardownMap() {
   zOv.length = 0; ovAg.length = 0; sbkOv.forEach((o) => o.show(false)); sbkOv.length = 0;
-  tnM = null; sbkLabel = null; MX = null; S.zr = 0; S.fit = 0;
+  tnM = null; MX = null; S.zr = 0; S.fit = 0;
   Z.forEach((z) => { z.pgs = null; z.lab = null; });
 }
 function initOSM() {
@@ -1039,10 +1034,16 @@ function wx() {
 /* ---------- alerts / phone ---------- */
 function notif() {
   const built = deviceAlert();
-  S.msg = built.text;
+  const rankedZones = Array.isArray(built.rankedZones) ? built.rankedZones : [];
+  const rankSummary = !S.live && rankedZones.length
+    ? t("device.simRankedZones", {
+      zones: rankedZones.map((z) => z.name + " (" + z.score + ")").join(" → ")
+    })
+    : "";
+  S.msg = [built.text, rankSummary].filter(Boolean).join("\n");
   S.alertSig = S.role + "|" + built.lv + "|" + built.h + "|" + built.zoneId;
   const ban = built.lv === "Alerte Orange" ? "o" : built.lv === "Vigilance Jaune" ? "y" : built.lv === "Normal" ? "n" : "";
-  const html = `<div class="ban ${ban}">${esc(built.text)}</div>`;
+  const html = `<div class="ban ${ban}">${esc(S.msg).replace(/\n/g, "<br>")}</div>`;
   $("#notif").innerHTML = html;
   $("#phoneinline").innerHTML = html;
   const clock = $("#phonetime");
@@ -1071,14 +1072,163 @@ function saveDevicePreferences() {
     }));
   } catch (e) { console.warn("Préférences de notifications non enregistrées", e); }
 }
+function vapidApplicationKey(value) {
+  const padded = value.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - value.length % 4) % 4);
+  return Uint8Array.from(atob(padded), (char) => char.charCodeAt(0));
+}
+async function postPushSubscription(action, subscription) {
+  if (!S.session || !S.session.access_token) throw new Error("A verified signed-in account is required for push notifications");
+  const payload = {
+    action,
+    endpoint: subscription.endpoint,
+    keys: subscription.toJSON().keys
+  };
+  const response = await fetch(CFG.PUSH_SUBSCRIPTION_ENDPOINT || "/api/push-subscription", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: "Bearer " + S.session.access_token
+    },
+    body: JSON.stringify(payload)
+  });
+  let result;
+  try { result = await response.json(); }
+  catch { throw new Error("Push subscription endpoint returned an invalid response"); }
+  if (!response.ok || !result.ok) throw new Error("Push subscription endpoint returned " + (result.code || response.status));
+}
+async function subscribeDeviceForPush() {
+  if (!S.session || !CFG.VAPID_PUBLIC_KEY || !("serviceWorker" in navigator)) return false;
+  const registration = await navigator.serviceWorker.ready;
+  if (!registration.pushManager) return false;
+  let subscription = await registration.pushManager.getSubscription();
+  const created = !subscription;
+  if (!subscription) {
+    subscription = await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: vapidApplicationKey(CFG.VAPID_PUBLIC_KEY)
+    });
+  }
+  try {
+    await postPushSubscription("subscribe", subscription);
+    N.pushSubscribed = true;
+    return true;
+  } catch (error) {
+    if (created) await subscription.unsubscribe();
+    throw error;
+  }
+}
+async function unsubscribeDevicePush() {
+  if (!("serviceWorker" in navigator)) return;
+  const registration = await navigator.serviceWorker.ready;
+  if (!registration.pushManager) return;
+  const subscription = await registration.pushManager.getSubscription();
+  if (!subscription) { N.pushSubscribed = false; return; }
+  let removeError;
+  if (S.session && S.session.access_token) {
+    try { await postPushSubscription("unsubscribe", subscription); }
+    catch (error) { removeError = error; }
+  }
+  await subscription.unsubscribe();
+  N.pushSubscribed = false;
+  if (removeError) throw removeError;
+}
+async function restorePushSubscriptionState() {
+  if (!("serviceWorker" in navigator) || !window.isSecureContext) return;
+  try {
+    const registration = await navigator.serviceWorker.ready;
+    N.pushSubscribed = !!(registration.pushManager && await registration.pushManager.getSubscription());
+    updateDeviceNotificationUi();
+  } catch (error) { console.warn("Push subscription state unavailable", error); }
+}
 function deviceAlert() {
   return E.alertMessage({
     role: S.role, zones: Z, rain: S.rain, temp: alertTemp(), weatherOk: S.ok,
     citizenId: S.cz, i18n: (I18N[S.lang] && I18N[S.lang].alert) || null
   });
 }
+async function dispatchSimulationEmail() {
+  if (S.live || !S.simulationId || S.simulationEmailSent || S.simulationEmailSending) return;
+  if (!S.session || !S.session.access_token) {
+    toast(t("sim.emailLoginRequired"));
+    return;
+  }
+  S.simulationEmailSending = true;
+  $("#sim-email-send").disabled = true;
+  try {
+    const response = await fetch(CFG.SIMULATION_EMAIL_ENDPOINT || "/api/simulation-alert", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + S.session.access_token
+      },
+      body: JSON.stringify({
+        rain: S.rain,
+        temp: S.temp,
+        simulationId: S.simulationId
+      })
+    });
+    const result = await response.json();
+    if (!response.ok || !result.ok) {
+      console.warn("Simulation email delivery was rejected", response.status, result.code || "");
+      if (result.code === "partial_delivery") {
+        toast(t("sim.alertDeliveryPartial", {
+          email: result.sent || 0,
+          emailFailed: result.failed || 0,
+          push: result.pushSent || 0,
+          pushFailed: result.pushFailed || 0,
+          pushStatus: result.pushError
+            ? t("sim.pushServiceUnavailable")
+            : !result.pushConfigured
+              ? t("sim.pushServiceNotConfigured")
+              : ""
+        }));
+        return;
+      }
+      const key = result.code === "sender_not_allowed" ? "sim.emailAdminOnly"
+        : result.code === "not_configured" ? "sim.emailNotConfigured"
+          : result.code === "authentication_required" || result.code === "email_confirmation_required" ? "sim.emailLoginRequired"
+          : result.code === "no_recipients" ? "sim.emailNoRecipients"
+            : "sim.emailSendError";
+      toast(t(key));
+      return;
+    }
+    S.simulationEmailSent = true;
+    $("#sim-email-send").disabled = true;
+    if (result.pushError || result.pushFailed > 0) {
+      toast(t("sim.emailPushPartial", {
+        email: result.sent || 0, push: result.pushSent || 0, failed: result.pushFailed || 0
+      }));
+    } else if (result.pushSent > 0) {
+      toast(t("sim.alertDeliverySent", { email: result.sent || 0, push: result.pushSent }));
+    } else {
+      toast(result.sent > 0 ? t("sim.emailSent", { count: result.sent }) : t("sim.emailNoRecipients"));
+    }
+  } catch (error) {
+    console.error("Simulation email request failed", error);
+    toast(t("sim.emailSendError"));
+  } finally {
+    S.simulationEmailSending = false;
+    $("#sim-email-send").disabled = S.simulationEmailSent || !S.simulationId;
+  }
+}
 function deviceAlertSignature(built) {
   return [S.role, S.role === "CITOYEN" ? S.cz : "", built.lv, built.h, built.zoneId || ""].join("|");
+}
+function checkSimulationDeviceAlert() {
+  if (S.live || !S.simulationId || N.lastSimulationAlertId === S.simulationId) return;
+  const built = deviceAlert();
+  if (built.lv === "Normal") return;
+  N.lastSimulationAlertId = S.simulationId;
+  if (N.sound) {
+    try { playDeviceSound(); }
+    catch (error) {
+      console.warn("Simulation alarm sound unavailable", error);
+      toast(t("device.soundError"));
+    }
+  }
+  if (N.enabled && "Notification" in window && Notification.permission === "granted") {
+    showDeviceNotification(built, true);
+  }
 }
 function updateDeviceNotificationUi() {
   const button = $("#device-notify-toggle");
@@ -1093,7 +1243,9 @@ function updateDeviceNotificationUi() {
   sound.disabled = !supported;
   status.textContent = !supported ? t("device.unsupported")
     : permission === "denied" ? t("device.blocked")
-      : N.enabled && permission === "granted" ? t("device.enabled") : t("device.off");
+      : N.enabled && permission === "granted"
+        ? N.pushSubscribed ? t("device.pushEnabled") : t("device.localOnly")
+        : t("device.off");
 }
 function primeDeviceAudio() {
   const AudioContext = window.AudioContext || window.webkitAudioContext;
@@ -1104,7 +1256,7 @@ function primeDeviceAudio() {
 function playDeviceSound() {
   if (!N.sound || !N.audio || N.audio.state !== "running") return;
   const start = N.audio.currentTime;
-  [[660, 0], [880, 0.17]].forEach(([frequency, offset]) => {
+  [[660, 0], [880, 0.22], [660, 0.44], [880, 0.66], [660, 0.88], [880, 1.1]].forEach(([frequency, offset]) => {
     const oscillator = N.audio.createOscillator();
     const gain = N.audio.createGain();
     const at = start + offset;
@@ -1123,27 +1275,27 @@ async function registerClimatrixServiceWorker() {
   try { await navigator.serviceWorker.register("sw.js"); }
   catch (e) { console.warn("Service worker Climatrix indisponible", e); }
 }
-async function showDeviceNotification(built) {
+async function showDeviceNotification(built, simulation) {
   if (!N.enabled || !("Notification" in window) || Notification.permission !== "granted") return;
   let notification;
   try {
     if ("serviceWorker" in navigator) {
       const registration = await navigator.serviceWorker.ready;
-      await registration.showNotification("Climatrix · " + lvLabel(built.lv), {
-        body: built.text,
+      await registration.showNotification((simulation ? "[SIMULATION] " : "") + "Climatrix · " + lvLabel(built.lv), {
+        body: simulation ? S.msg : built.text,
         icon: "assets/climatrix-mark.png",
         badge: "assets/climatrix-mark.png",
-        tag: "climatrix-weather-alert",
+        tag: simulation ? "climatrix-simulation-alert" : "climatrix-weather-alert",
         renotify: true,
         requireInteraction: built.lv === "Alerte Rouge",
         vibrate: built.lv === "Alerte Rouge" ? [300, 100, 300, 100, 600] : [200, 100, 200],
         data: { url: "./?view=met" }
       });
     } else {
-      notification = new Notification("Climatrix · " + lvLabel(built.lv), {
-        body: built.text,
+      notification = new Notification((simulation ? "[SIMULATION] " : "") + "Climatrix · " + lvLabel(built.lv), {
+        body: simulation ? S.msg : built.text,
         icon: "assets/climatrix-mark.png",
-        tag: "climatrix-weather-alert"
+        tag: simulation ? "climatrix-simulation-alert" : "climatrix-weather-alert"
       });
       notification.onclick = () => { window.focus(); goTab("met"); notification.close(); };
     }
@@ -1152,19 +1304,22 @@ async function showDeviceNotification(built) {
     toast(t("device.error"));
     return;
   }
-  try { playDeviceSound(); }
-  catch (e) {
-    console.warn("Son des notifications indisponible", e);
-    toast(t("device.soundError"));
+  if (!simulation) {
+    try { playDeviceSound(); }
+    catch (e) {
+      console.warn("Son des notifications indisponible", e);
+      toast(t("device.soundError"));
+    }
   }
 }
 function checkDeviceAlert() {
+  if (!S.live || !S.ok) return;
   const built = deviceAlert();
   const signature = deviceAlertSignature(built);
   const previous = N.lastSig ? N.lastSig.split("|") : null;
   N.lastSig = signature;
   saveDevicePreferences();
-  if (!N.enabled || !("Notification" in window) || Notification.permission !== "granted" || !S.ok || !S.live) return;
+  if (!N.enabled || !("Notification" in window) || Notification.permission !== "granted") return;
   const levels = { Normal: 0, "Vigilance Jaune": 1, "Alerte Orange": 2, "Alerte Rouge": 3 };
   const scopeMatches = previous && previous[0] === S.role && previous[1] === (S.role === "CITOYEN" ? S.cz : "");
   const escalated = built.lv !== "Normal" && (!previous || (scopeMatches && levels[built.lv] > (levels[previous[2]] || 0)));
@@ -1174,6 +1329,12 @@ async function toggleDeviceNotifications() {
   if (N.enabled && Notification.permission === "granted") {
     N.enabled = false;
     saveDevicePreferences();
+    updateDeviceNotificationUi();
+    try { await unsubscribeDevicePush(); }
+    catch (error) {
+      console.error("Could not remove push subscription", error);
+      toast(t("device.pushError"));
+    }
     updateDeviceNotificationUi();
     return;
   }
@@ -1194,6 +1355,13 @@ async function toggleDeviceNotifications() {
     const built = deviceAlert();
     N.lastSig = deviceAlertSignature(built);
     saveDevicePreferences();
+    if (S.session && CFG.VAPID_PUBLIC_KEY) {
+      try { await subscribeDeviceForPush(); }
+      catch (error) {
+        console.error("Push notifications could not be enabled", error);
+        toast(t("device.pushError"));
+      }
+    }
     updateDeviceNotificationUi();
     if (S.ok && S.live && built.lv !== "Normal") showDeviceNotification(built);
   } catch (e) {
@@ -1262,6 +1430,9 @@ function sync() {
   home();
   renderDashboard();
   renderAmat();
+  $("#sim-email-send").hidden = S.live;
+  $("#sim-email-send").disabled = S.simulationEmailSent || S.simulationEmailSending || !S.simulationId;
+  checkSimulationDeviceAlert();
 }
 function home() {
   const rk = ranked();
@@ -1291,9 +1462,20 @@ function hist() {
   const rows = H.filter((r) => (!ty || r.t === ty) && (!zo || String(r.z).includes(zo)) && (!lv || r.l === lv) && (!a || r.d >= a) && (!b || String(r.d).slice(0, 10) <= b))
     .sort((x, y) => (y.d < x.d ? -1 : 1));
   const body = rows.length
-    ? rows.map((r) => `<tr><td><b>${esc(fd(r.d))}</b></td><td>${esc(r.t === "Inondation" ? "🌊 " + t("his.flood") : r.t === "Îlot de Chaleur" ? "🔥 " + t("his.heat") : r.t)}</td><td>${esc(r.z)}</td><td>${esc(r.p)}</td><td>${bd(esc(lvLabel(r.l)), LC[r.l] || "#ddd")}</td><td>${esc(r.v)}</td></tr>`).join("")
-    : `<tr><td colspan="6" class="empty">🗂 ${esc(t("his.empty"))}</td></tr>`;
-  $("#htab").innerHTML = "<thead><tr><th>" + esc(t("his.date")) + "</th><th>" + esc(t("his.type")) + "</th><th>" + esc(t("his.zone")) + "</th><th>" + esc(t("his.peak")) + "</th><th>" + esc(t("his.level")) + "</th><th>" + esc(t("his.actions")) + "</th></tr></thead><tbody>" + body + "</tbody>";
+    ? rows.map((r) => {
+      let source = `<span class="mu">${esc(t("his.sourceMissing"))}</span>`;
+      if (r.sourceUrl) {
+        try {
+          const url = new URL(r.sourceUrl);
+          if (url.protocol === "https:" || url.protocol === "http:") {
+            source = `<a href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">${esc(r.sourceLabel || t("his.sourceLink"))}</a>`;
+          }
+        } catch (e) { console.warn("History source URL is invalid", e); }
+      }
+      return `<tr><td><b>${esc(fd(r.d))}</b></td><td>${esc(r.t === "Inondation" ? "🌊 " + t("his.flood") : r.t === "Îlot de Chaleur" ? "🔥 " + t("his.heat") : r.t)}</td><td>${esc(r.z)}</td><td>${esc(r.p)}</td><td>${bd(esc(lvLabel(r.l)), LC[r.l] || "#ddd")}</td><td>${esc(r.v)}</td><td>${source}</td></tr>`;
+    }).join("")
+    : `<tr><td colspan="7" class="empty">🗂 ${esc(t("his.empty"))}</td></tr>`;
+  $("#htab").innerHTML = "<thead><tr><th>" + esc(t("his.date")) + "</th><th>" + esc(t("his.type")) + "</th><th>" + esc(t("his.zone")) + "</th><th>" + esc(t("his.peak")) + "</th><th>" + esc(t("his.level")) + "</th><th>" + esc(t("his.actions")) + "</th><th>" + esc(t("his.source")) + "</th></tr></thead><tbody>" + body + "</tbody>";
 }
 function closeMod() {
   $("#mod").classList.remove("on");
@@ -1324,35 +1506,44 @@ function openReport() {
     [["Alerte Rouge", "level.red"], ["Alerte Orange", "level.orange"], ["Vigilance Jaune", "level.yellow"]].forEach(([v, k]) => nl.append(el("option", { value: v, textContent: t(k) })));
     const np = el("input", { id: "np", maxLength: 60, placeholder: t("his.peakPh") });
     const nv = el("textarea", { id: "nv", maxLength: 200, rows: 3, placeholder: t("his.actionPh") });
+    const nsLabel = el("input", { id: "ns-label", maxLength: 100, required: true, placeholder: t("his.sourceLabelPh") });
+    const nsUrl = el("input", { id: "ns-url", type: "url", required: true, placeholder: "https://…" });
     const ns = el("button", { type: "button", className: "btn", textContent: t("his.save") });
     const nc = el("button", { type: "button", className: "btn ghost", textContent: t("fiche.close") });
     nc.onclick = closeMod;
     ns.onclick = async () => {
       const d = nd.value;
       if (!d) { toast(t("his.needDate")); nd.focus(); return; }
-      const rec = { d, t: nt.value, z: nz.value, p: np.value.trim() || "—", l: nl.value, v: nv.value.trim() || "—" };
-      H.push(rec);
-      try { localStorage.setItem("rcr_h", JSON.stringify(H)); } catch (e) {}
-      closeMod();
-      hist();
-      if (sb && S.session) {
-        const num = (s) => { const m = String(s || "").match(/-?\d+(?:[.,]\d+)?/); return m ? +m[0].replace(",", ".") : null; };
-        const { error } = await sb.from("historique_alertes").insert({
-          date_declenchement: rec.d, type_risque: rec.t, zone: rec.z, niveau_alerte: rec.l,
-          pluie_mm: rec.t === "Inondation" ? num(rec.p) : null,
-          temperature_c: rec.t === "Îlot de Chaleur" ? num(rec.p) : null,
-          pic: rec.p, interventions_effectuees: rec.v
-        });
-        toast(error ? t("his.savedLocal") : t("his.saved"));
+      let source;
+      try {
+        source = new URL(nsUrl.value.trim());
+        if (source.protocol !== "https:" && source.protocol !== "http:") throw new Error("Unsupported source protocol");
+      } catch (error) {
+        toast(t("his.needSource"));
+        nsUrl.focus();
         return;
       }
-      toast(t("his.saved"));
+      if (!nsLabel.value.trim()) { toast(t("his.needSource")); nsLabel.focus(); return; }
+      const rec = { d, t: nt.value, z: nz.value, p: np.value.trim() || "—", l: nl.value, v: nv.value.trim() || "—", sourceLabel: nsLabel.value.trim(), sourceUrl: source.href };
+      H.push(rec);
+      try { localStorage.setItem("rcr_h", JSON.stringify(H)); }
+      catch (error) {
+        H.pop();
+        console.error("History could not be saved locally", error);
+        toast(t("his.saveError"));
+        return;
+      }
+      closeMod();
+      hist();
+      toast(t("his.savedLocal"));
     };
     const form = el("div", { className: "form" }, [
       el("div", { className: "two" }, [field(t("his.date"), nd), field(t("his.type"), nt)]),
       el("div", { className: "two" }, [field(t("his.zone"), nz), field(t("his.level"), nl)]),
       field(t("his.peak"), np),
-      field(t("his.actions"), nv)
+      field(t("his.actions"), nv),
+      field(t("his.sourceLabel"), nsLabel),
+      field(t("his.source"), nsUrl)
     ]);
     box.append(h, form, el("div", { className: "mact" }, [nc, ns]));
   });
@@ -1433,7 +1624,7 @@ function dash() {
   renderCharts();
   const ok = Z.filter((z) => !isHidden(z));
   $("#mm").innerHTML = miniSVG(isHidden);
-  $("#bud").textContent = t("sds.budget", { n: ok.length, bud: ok.reduce((a, z) => a + bud(z), 0) });
+  $("#bud").textContent = t("sds.budgetUnavailable", { n: ok.length });
 }
 function filteredZones() { return Z.filter((z) => !isHidden(z)).sort((a, b) => b.imr - a.imr); }
 function openFiche() {
@@ -1441,7 +1632,7 @@ function openFiche() {
   S.fiche = [t("fiche.head"), new Date().toLocaleDateString(S.lang === "ar" ? "ar-TN" : S.lang === "en" ? "en-GB" : "fr-FR"), ""].concat(ok.map((z, i) => t("fiche.line", {
     i: i + 1, name: z.n, imr: fr(z.imr), f: z.f, u: z.u,
     actions: [...new Set([...z.mf, ...z.mu])].slice(0, 4).map((id) => t("measures." + id)).join("; "),
-    prio: prioOf(z), bud: bud(z)
+    prio: prioOf(z)
   }))).join("\n\n");
   show((box) => {
     const h = el("h3", { textContent: t("fiche.title") });
@@ -1496,19 +1687,65 @@ async function submitAuth(event) {
           data: { dashboard_role: validRole($("#auth-role").value) }
         }
       })
-      : await sb.auth.signInWithPassword({ email, password });
+      : authMode === "recovery"
+        ? await sb.auth.updateUser({ password })
+        : await sb.auth.signInWithPassword({ email, password });
     if (result.error) throw result.error;
+    if (authMode === "recovery") {
+      authMode = "login";
+      $("#auth-status").textContent = t("auth.passwordChanged");
+      renderAuthMode();
+      return;
+    }
     if (authMode === "signup" && !result.data.session) {
       $("#auth-status").textContent = t("auth.checkEmail");
-    } else {
-      $("#auth-status").textContent = t("auth.signedIn");
+      return;
     }
+    const user = result.data.user || (result.data.session && result.data.session.user);
+    if (user && !user.email_confirmed_at && !user.confirmed_at) {
+      const { error } = await sb.auth.signOut();
+      if (error) console.error("Unverified account sign-out failed", error);
+      $("#auth-status").textContent = t("auth.confirmRequired");
+      return;
+    }
+    $("#auth-status").textContent = t("auth.signedIn");
   } catch (error) {
     console.error("Authentication request failed", error);
-    $("#auth-status").textContent = t("auth.error") + (error && error.message ? " " + error.message : "");
+    const message = String(error && error.message || "");
+    $("#auth-status").textContent = /email not confirmed/i.test(message)
+      ? t("auth.confirmRequired")
+      : t("auth.error") + (message ? " " + message : "");
   } finally {
     submit.disabled = false;
   }
+}
+async function resendConfirmation() {
+  const email = $("#auth-email").value.trim();
+  if (!sb || !email) { $("#auth-status").textContent = t("auth.emailRequired"); return; }
+  const button = $("#auth-resend");
+  button.disabled = true;
+  try {
+    const { error } = await sb.auth.resend({ type: "signup", email, options: { emailRedirectTo: location.href } });
+    if (error) throw error;
+    $("#auth-status").textContent = t("auth.confirmationResent");
+  } catch (error) {
+    console.error("Confirmation email could not be resent", error);
+    $("#auth-status").textContent = t("auth.resendError");
+  } finally { button.disabled = false; }
+}
+async function requestPasswordReset() {
+  const email = $("#auth-email").value.trim();
+  if (!sb || !email) { $("#auth-status").textContent = t("auth.emailRequired"); return; }
+  const button = $("#auth-forgot");
+  button.disabled = true;
+  try {
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.href });
+    if (error) throw error;
+    $("#auth-status").textContent = t("auth.resetSent");
+  } catch (error) {
+    console.error("Password reset email could not be sent", error);
+    $("#auth-status").textContent = t("auth.resetError");
+  } finally { button.disabled = false; }
 }
 async function setDashboardRole(role) {
   if (!sb || !S.session) {
@@ -1523,12 +1760,41 @@ async function setDashboardRole(role) {
     if (!data || !data.user) throw new Error("Supabase did not return the updated account");
     S.session.user = data.user;
     S.role = next;
+    if (N.pushSubscribed && CFG.VAPID_PUBLIC_KEY) {
+      try { await subscribeDeviceForPush(); }
+      catch (error) {
+        console.error("Push profile could not be updated", error);
+        toast(t("device.pushError"));
+      }
+    }
     notif();
     renderDashboard();
   } catch (error) {
     console.error("Dashboard preference could not be saved", error);
     toast(t("auth.roleSaveError"));
     renderDashboard();
+  }
+}
+async function setSimulationEmailPreference(enabled) {
+  if (!sb || !S.session) {
+    updateAuthUi();
+    showAuth();
+    return;
+  }
+  const checkbox = $("#dashboard-email-alerts");
+  checkbox.disabled = true;
+  try {
+    const { data, error } = await sb.auth.updateUser({ data: { simulation_alerts_opt_in: enabled } });
+    if (error) throw error;
+    if (!data || !data.user) throw new Error("Supabase did not return the updated account");
+    S.session.user = data.user;
+    toast(t(enabled ? "auth.emailOptInSaved" : "auth.emailOptOutSaved"));
+  } catch (error) {
+    console.error("Simulation email preference could not be saved", error);
+    toast(t("auth.emailPreferenceError"));
+    updateAuthUi();
+  } finally {
+    checkbox.disabled = false;
   }
 }
 
@@ -1569,6 +1835,39 @@ async function initSupabase() {
   }
   $("#auth-setup").hidden = true;
   sb.auth.onAuthStateChange((event, session) => {
+    if (event === "PASSWORD_RECOVERY") {
+      S.session = session;
+      if (session && (event === "SIGNED_IN" || event === "INITIAL_SESSION")) {
+        if (N.enabled && CFG.VAPID_PUBLIC_KEY) {
+          subscribeDeviceForPush().catch((error) => {
+            console.error("Push subscription could not be restored after sign-in", error);
+            toast(t("device.pushError"));
+          });
+        } else if (N.pushSubscribed) {
+          unsubscribeDevicePush().catch((error) => {
+            console.error("Stale push subscription could not be removed", error);
+          });
+        }
+      }
+      authMode = "recovery";
+      updateAuthUi();
+      showAuth();
+      $("#auth-status").textContent = t("auth.chooseNewPassword");
+      return;
+    }
+    if (session && session.user && !session.user.email_confirmed_at && !session.user.confirmed_at) {
+      S.session = null;
+      S.role = "CITOYEN";
+      updateAuthUi();
+      authMode = "login";
+      showAuth();
+      $("#auth-status").textContent = t("auth.confirmRequired");
+      setTimeout(() => {
+        sb.auth.signOut().then(({ error }) => { if (error) throw error; })
+          .catch((error) => console.error("Unverified account sign-out failed", error));
+      }, 0);
+      return;
+    }
     S.session = session;
     if (session && session.user) S.role = validRole(session.user.user_metadata && session.user.user_metadata.dashboard_role);
     else if (event === "SIGNED_OUT") S.role = "CITOYEN";
@@ -1577,7 +1876,17 @@ async function initSupabase() {
     renderDashboard();
     if (event === "SIGNED_IN") {
       closeAuth(false);
+      restoreSimulationFromAccountLink();
       goTab("dash");
+    } else if (event === "INITIAL_SESSION" && new URLSearchParams(location.search).get("open") === "dashboard") {
+      if (session) {
+        restoreSimulationFromAccountLink();
+        goTab("dash");
+      } else {
+        authMode = "login";
+        showAuth();
+        $("#auth-status").textContent = t("auth.signInToViewAlert");
+      }
     }
   });
   try {
@@ -1593,7 +1902,9 @@ async function initSupabase() {
       z: row.zone,
       p: row.pic || [row.pluie_mm != null ? row.pluie_mm + " mm" : "", row.temperature_c != null ? row.temperature_c + " °C" : ""].filter(Boolean).join(" · ") || "—",
       l: row.niveau_alerte,
-      v: row.interventions_effectuees || "—"
+      v: row.interventions_effectuees || "—",
+      sourceLabel: row.source_label || "",
+      sourceUrl: row.source_url || ""
     }));
     hist();
   } catch (e) { console.warn(e); }
@@ -1635,9 +1946,16 @@ function bind() {
     $("#auth-status").textContent = "";
   };
   $("#auth-form").onsubmit = submitAuth;
+  $("#auth-resend").onclick = resendConfirmation;
+  $("#auth-forgot").onclick = requestPasswordReset;
   $("#auth-signout").onclick = async () => {
     if (!sb) return;
     try {
+      try { await unsubscribeDevicePush(); }
+      catch (error) {
+        console.error("Could not remove push subscription before sign-out", error);
+        toast(t("device.pushError"));
+      }
       const { error } = await sb.auth.signOut();
       if (error) throw error;
     } catch (error) {
@@ -1646,6 +1964,7 @@ function bind() {
     }
   };
   $("#dashboard-role").onchange = (e) => { setDashboardRole(e.target.value); };
+  $("#dashboard-email-alerts").onchange = (e) => { setSimulationEmailPreference(e.target.checked); };
   $("#dashboard-zone").onchange = (e) => { S.cz = e.target.value; notif(); renderDashboard(); };
   $("#nav-toggle").onclick = openNav;
   $("#nav-close").onclick = closeNav;
@@ -1680,6 +1999,13 @@ function bind() {
     $$("#layers button").forEach((x) => x.classList.toggle("on", x === b));
     drawMap();
   };
+  $("#map-modes").onclick = (e) => {
+    const b = e.target.closest("[data-mapmode]");
+    if (!b) return;
+    S.mapMode = b.dataset.mapmode;
+    $$("#map-modes button").forEach((button) => button.classList.toggle("on", button === b));
+    drawMap();
+  };
   $("#bases").onclick = (e) => {
     const b = e.target.closest("[data-b]");
     if (!b) return;
@@ -1689,7 +2015,7 @@ function bind() {
   };
   $("#op").oninput = (e) => { S.op = e.target.value / 100; $("#opv").textContent = e.target.value + "%"; Z.forEach(styleZ); };
   $("#hgo").onclick = () => goTab("map");
-  $("#hsd").onclick = () => goTab("sds");
+  $("#hsd").onclick = () => goTab("dash");
   $("#hjb").onclick = jury;
   $("#zi").onclick = () => MX && MX.zoom(1);
   $("#zo").onclick = () => MX && MX.zoom(-1);
@@ -1747,7 +2073,16 @@ function bind() {
     if (on) $("#crx").focus();
   };
   $("#crx").onclick = () => { setCrisis(false); $("#crbtn").focus(); };
-  const simu = (src) => { S.live = false; S.ok = true; S.src = src || t("wx.sim"); };
+  const simu = (src) => {
+    if (S.live || S.simulationEmailSent) {
+      S.simulationId = crypto.randomUUID();
+      S.simulationEmailSent = false;
+      N.lastSimulationAlertId = null;
+    }
+    S.live = false;
+    S.ok = true;
+    S.src = src || t("wx.sim");
+  };
   $("#rain").oninput = (e) => { simu(t("wx.simSlider")); S.rain = +e.target.value; sync(); };
   $("#temp").oninput = (e) => { simu(t("wx.simSlider")); S.temp = +e.target.value; S.tmax = S.temp; sync(); };
   $("#roles").onclick = (e) => { const b = e.target.closest("[data-r]"); if (b) { S.role = b.dataset.r; notif(); } };
@@ -1756,6 +2091,9 @@ function bind() {
   $("#p60").onclick = () => { simu(); S.rain = 60; S.temp = 27; S.tmax = 27; sync(); };
   $("#p44").onclick = () => { simu(); S.temp = 44; S.tmax = 44; S.rain = 0; sync(); };
   $("#p0").onclick = () => {
+    S.simulationEmailSent = false;
+    S.simulationId = null;
+    N.lastSimulationAlertId = null;
     if (S.base) {
       S.temp = S.base.t; S.rain = S.base.r; S.hr = S.hrL.slice(); S.tmax = S.tmaxLive; S.live = true;
       S.src = t("wx.back");
@@ -1768,6 +2106,14 @@ function bind() {
   [["#hty", "change"], ["#hzo", "change"], ["#hlv", "change"], ["#hd1", "input"], ["#hd2", "input"]].forEach(([i, ev]) => { $(i).addEventListener(ev, hist); });
   ["#f1", "#f2"].forEach((i) => { $(i).onchange = dash; });
   $("#hadd").onclick = openReport;
+  $("#sim-email-send").onclick = () => {
+    const built = deviceAlert();
+    if (S.live || built.lv === "Normal") { toast(t("sim.emailNoAlert")); return; }
+    const preview = t("sim.emailConfirm", {
+      rain: fr(S.rain), temp: fr(S.temp), alert: S.msg
+    });
+    if (window.confirm(preview)) dispatchSimulationEmail();
+  };
   $("#exp").onclick = openFiche;
   $("#lang").onchange = (e) => setLang(e.target.value);
   $("#mod").onclick = (e) => { if (e.target.id === "mod") closeMod(); };
@@ -1802,6 +2148,7 @@ async function jury() {
   toast(t("sim.juryStart"));
   setCrisis(false);
   S.live = false; S.ok = true; S.src = t("wx.simJury"); S.rain = 0; S.temp = 27; S.tmax = 27; S.role = "CITOYEN";
+  S.simulationId = crypto.randomUUID(); S.simulationEmailSent = false; N.lastSimulationAlertId = null;
   goTab("map"); back(); sync();
   await sl(1800); if (!ok()) return;
   toRd(); await sl(1600); if (!ok()) return;
@@ -1829,6 +2176,7 @@ async function boot() {
   applyTheme();
   loadDevicePreferences();
   registerClimatrixServiceWorker();
+  restorePushSubscriptionState();
   bind();
   await loadI18n();
   let saved = null;

@@ -7,15 +7,22 @@
   if (root) root.RCR_ENGINE = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   const ZBASE = [
-    { id: "enk", n: "Enkhilet", ll: [10.1872, 36.9124], f: 5, u: 4, km: 14.2, sc: 3, res: 62, typ: "Habitat informel dense", d: "Topographie plate et basse, forte densité d’habitat informel, sols très imperméabilisés, drainage pluvial insuffisant." },
-    { id: "jaa", n: "Jaafar", ll: [10.1795, 36.9045], f: 4, u: 5, km: 9.6, sc: 4, res: 71, typ: "Noyau urbain dense", d: "Noyau très dense, rues étroites, canopée quasi absente, fort piégeage thermique et ruissellement routier." },
-    { id: "pla", n: "Raoued Plage", ll: [10.224, 36.9585], f: 5, u: 2, km: 11.8, sc: 2, res: 38, typ: "Frange littorale", d: "Bande côtière et marge Chott/Sebkha : submersion marine + accumulation pluviale ; la brise marine tempère l’ICU." },
-    { id: "sid", n: "Sidi Amor / Sebkha", ll: [10.205, 36.929], f: 5, u: 3, km: 12.5, sc: 2, res: 44, typ: "Dépression de la Sebkha", d: "Dépression en bordure de la Sebkha Ariana, nappe proche de la surface, fort risque de coupure routière." },
-    { id: "seb", n: "Sebkha Ariana", ll: [10.2261909, 36.915242], f: 5, u: 2, km: 8.0, sc: 2, res: 0, typ: "Plan d’eau naturel / zone humide", d: "Zone basse à nappe proche de la surface, forte accumulation pluviale et vulnérabilité aux crues." },
-    { id: "gha", n: "Cité El Ghazala", ll: [10.1878, 36.8952], f: 3, u: 4, km: 7.1, sc: 5, res: 55, typ: "Pôle résidentiel / technologique", d: "Pôle planifié : vastes parkings asphaltés et toitures générant un ICU estival marqué." },
-    { id: "hes", n: "Hessiane", ll: [10.168, 36.943], f: 3, u: 3, km: 6.4, sc: 2, res: 33, typ: "Transition périurbaine", d: "Expansion résidentielle rapide sur sols sablo-argileux perméables." },
-    { id: "bor", n: "Borj Touil", ll: [10.141, 36.968], f: 2, u: 1, km: 3.2, sc: 1, res: 8, typ: "Agricole / relief", d: "Secteur agricole légèrement plus élevé au nord-ouest : infiltration naturelle et rafraîchissement par la végétation." }
+    { id: "enk", n: "Enkhilet", ll: [10.1949906, 36.8906391], f: 5, u: 4, km: 14.2, sc: 3, res: 62, typ: "Habitat informel dense", d: "Topographie plate et basse, forte densité d’habitat informel, sols très imperméabilisés, drainage pluvial insuffisant." },
+    { id: "jaa", n: "Jaafar", ll: [10.1875448, 36.9070094], f: 4, u: 5, km: 9.6, sc: 4, res: 71, typ: "Noyau urbain dense", d: "Noyau très dense, rues étroites, canopée quasi absente, fort piégeage thermique et ruissellement routier." },
+    { id: "pla", n: "Raoued", ll: [10.1993680, 36.9551389], f: 5, u: 2, km: 11.8, sc: 2, res: 38, typ: "Frange littorale", d: "Bande côtière et marge Chott/Sebkha : submersion marine + accumulation pluviale ; la brise marine tempère l’ICU." },
+    { id: "sid", n: "Sidi Amor Bou Khtioua", ll: [10.1583838, 36.9615002], f: 5, u: 3, km: 12.5, sc: 2, res: 44, typ: "Dépression de la Sebkha", d: "Dépression en bordure de la Sebkha Ariana, nappe proche de la surface, fort risque de coupure routière." },
+    { id: "seb", n: "Sebkha", ll: [10.2301812, 36.9286423], f: 5, u: 2, km: 8.0, sc: 2, res: 0, typ: "Plan d’eau naturel / zone humide", d: "Zone basse à nappe proche de la surface, forte accumulation pluviale et vulnérabilité aux crues." },
+    { id: "hes", n: "El Medina El Fadhla", ll: [10.1631689, 36.8983613], f: 3, u: 3, km: 6.4, sc: 2, res: 33, typ: "Transition périurbaine", d: "Expansion résidentielle rapide sur sols sablo-argileux perméables." },
+    { id: "bor", n: "Borj El Touil", ll: [10.1428485, 36.9270299], f: 2, u: 1, km: 3.2, sc: 1, res: 8, typ: "Agricole / relief", d: "Secteur agricole légèrement plus élevé au nord-ouest : infiltration naturelle et rafraîchissement par la végétation." }
   ];
+  const ZONE_ALIASES = {
+    enk: ["Nkhilet"],
+    pla: ["Raoued Plage"],
+    sid: ["Sidi Amor Bou Khtiwa", "Sidi Bou Khtiwa", "Sidi Amor", "Sidi Amor / Sebkha"],
+    seb: ["Sebkha Ariana", "Ariana Sebkha"],
+    hes: ["Hessiane"],
+    bor: ["Borj Touil"]
+  };
 
   const FR_ALERT = {
     unavailable: "Données météo indisponibles — alertes non évaluées pour le moment.",
@@ -99,9 +106,16 @@
     const temp = +ctx.temp || 0;
     const zones = (ctx.zones && ctx.zones.length ? ctx.zones : ZBASE).map(function (z) {
       return { z: z, g: score(z, rain, temp) };
-    }).sort(function (a, b) { return b.g.s - a.g.s; });
+    }).sort(function (a, b) {
+      return b.g.s - a.g.s ||
+        (+b.z.imr || 0) - (+a.z.imr || 0) ||
+        String(a.z.n).localeCompare(String(b.z.n));
+    });
+    const rankedZones = zones.map(function (item) {
+      return { id: item.z.id, name: item.z.n, score: item.g.s, level: item.g.lv };
+    });
     if (!ctx.weatherOk) {
-      return { text: pick(A.unavailable, FR_ALERT.unavailable), lv: "Normal", h: "Inondation", zoneId: null };
+      return { text: pick(A.unavailable, FR_ALERT.unavailable), lv: "Normal", h: "Inondation", zoneId: null, rankedZones: [] };
     }
     let z;
     let d;
@@ -146,7 +160,7 @@
       const key = role === "PROTECTION_CIVILE" ? "pc" : role === "SOCIETE_CIVILE" ? "sc" : role === "CITOYEN" ? "citizen" : "municipal";
       text = fill(pick(A[key], FR_ALERT[key]), vars);
     }
-    return { text: text, lv: lv, h: d.h, zoneId: z.id };
+    return { text: text, lv: lv, h: d.h, zoneId: z.id, rankedZones: rankedZones };
   }
 
   function forecastWindow(hourly, currentIso) {
@@ -167,11 +181,15 @@
   }
   function matchZone(feature) {
     const p = (feature && feature.properties) || {};
-    const k = normName(p.nom_zone || p.name || p.NAME || p.nom);
+    const names = [p.nom_zone, p.name, p.NAME, p.nom, p.osm_nom].map(normName).filter(Boolean);
     const c = normName(p.code_zone);
     return ZBASE.find(function (z) {
-      const n = normName(z.n);
-      return (k && (n === k || n.indexOf(k) === 0 || k.indexOf(n) === 0)) || (c && c === z.id);
+      const accepted = [z.n].concat(ZONE_ALIASES[z.id] || []).map(normName);
+      return names.some(function (name) {
+        return accepted.some(function (n) {
+          return n === name || n.indexOf(name) === 0 || name.indexOf(n) === 0;
+        });
+      }) || (c && c === z.id);
     }) || null;
   }
   function geometryIssues(g) {
