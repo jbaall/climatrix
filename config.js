@@ -15,6 +15,6 @@ window.RCR_CONFIG = {
   // Public VAPID key only; generate a matching private key for Vercel environment variables.
   VAPID_PUBLIC_KEY: "BM87pn2WvfEmShioTLZ798TYR3H-sAf8VRAtOIg-yH3Pw8uRcgjcYafPg54m-gsg1gQqfaWT-j4xm7aaqE06_5Q",
   // Supabase Auth and shared history. Use the public anon key, never a service-role key.
-  SUPABASE_URL: "https://lcisthhtkpggeymyagzp.supabase.co",
-  SUPABASE_ANON_KEY: "sb_publishable_CSk9CzzYcRBwxnE1U_yQSA_C5MZERtb"
+  SUPABASE_URL: "https://tzaxjajsinvfhzzeeimm.supabase.co",
+  SUPABASE_ANON_KEY: "sb_publishable_9RaUrtVX7b-BbQN-uXF12g_RNrgGbrY"
 };
