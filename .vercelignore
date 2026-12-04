@@ -1,0 +1,6 @@
+tools/cache/
+netlify/
+CURSOR_BRIEF.md
+.cursor/
+.vscode/
+*.test.js
