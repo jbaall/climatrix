@@ -1342,8 +1342,18 @@ function primeDeviceAudio() {
   if (!N.audio) N.audio = new AudioContext();
   return N.audio.state === "suspended" ? N.audio.resume().then(() => true) : Promise.resolve(true);
 }
+function unlockDeviceAudio() {
+  if (!N.sound || (N.audio && N.audio.state === "running")) return;
+  primeDeviceAudio().catch((e) => console.warn("Son des notifications indisponible", e));
+}
 function playDeviceSound() {
-  if (!N.sound || !N.audio || N.audio.state !== "running") return;
+  if (!N.sound) return;
+  if (N.audio && N.audio.state === "running") return playDeviceTones();
+  primeDeviceAudio()
+    .then(() => { if (N.audio && N.audio.state === "running") playDeviceTones(); })
+    .catch((e) => { console.warn("Simulation alarm sound unavailable", e); toast(t("device.soundError")); });
+}
+function playDeviceTones() {
   const start = N.audio.currentTime;
   [[660, 0], [880, 0.22], [660, 0.44], [880, 0.66], [660, 0.88], [880, 1.1]].forEach(([frequency, offset]) => {
     const oscillator = N.audio.createOscillator();
@@ -2119,6 +2129,10 @@ function bind() {
   });
   $("#brand").onclick = () => goTab("home");
   $("#device-notify-toggle").onclick = toggleDeviceNotifications;
+  // Browsers only start audio after a user gesture: unlock it on any interaction
+  // so the simulation alarm can play after a page reload.
+  ["pointerdown", "keydown", "touchstart"].forEach((type) =>
+    document.addEventListener(type, unlockDeviceAudio, { capture: true, passive: true }));
   $("#device-notify-sound").onchange = async (e) => {
     N.sound = e.target.checked;
     saveDevicePreferences();
