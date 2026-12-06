@@ -673,3 +673,69 @@ input.switch:focus-visible{outline:3px solid var(--ac2);outline-offset:2px}
   #simb .btn{padding:6px 10px;font-size:11.5px}
   .glab small.q{display:none}
 }
+
+/* ---------- responsive audit fixes ---------- */
+/* Card grids: no single card left alone on a row (4 metrics, 5 KPIs) */
+@media(min-width:561px) and (max-width:1099px){
+  .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(min-width:481px) and (max-width:1099px){
+  .kpis:has(>:nth-child(5):last-child){grid-template-columns:repeat(6,minmax(0,1fr))}
+  .kpis:has(>:nth-child(5):last-child)>.kpi{grid-column:span 2}
+  .kpis:has(>:nth-child(5):last-child)>.kpi:nth-child(n+4){grid-column:span 3}
+}
+@media(max-width:480px){
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .kpis>.kpi:last-child:nth-child(odd){grid-column:1/-1}
+  .kpi{padding:14px 16px}
+  .kpi b{font-size:26px}
+}
+/* SDSS ranking bars: names shrink instead of pushing the values out of the card */
+.bar b{min-width:0;overflow-wrap:anywhere}
+@media(max-width:760px){.bar b{width:auto;flex:0 1 38%}}
+/* Crisis presets on very narrow phones: two per row, reset on its own row */
+@media(max-width:380px){
+  .presets{grid-template-columns:1fr 1fr}
+  .presets #p0{grid-column:1/-1}
+}
+/* Map hint and coordinates centred in the free map area (not under the side panel), text may wrap */
+.hint{white-space:normal;text-align:center;max-width:calc(100% - 330px)}
+@media(min-width:761px){
+  #comm:not(.tn) .hint,#comm:not(.tn) .mstat{left:calc(50% + 146px)}
+  [dir=rtl] #comm:not(.tn) .hint,[dir=rtl] #comm:not(.tn) .mstat{left:calc(50% - 146px)}
+}
+/* Tablets: the zone sheet and the side panel never share the map at the same time */
+@media(min-width:761px) and (max-width:1100px){
+  #comm:has(#drawer.on) .dock{display:none}
+  #drawer{inset-inline-end:62px}
+}
+/* Touch screens: comfortable tap targets */
+@media(pointer:coarse){
+  .live{min-height:34px;min-width:34px;justify-content:center}
+  .chip{min-height:34px;display:inline-flex;align-items:center}
+  #simb .btn{min-height:34px}
+  .zl-link{min-height:32px}
+  .phone-x{width:34px;height:34px;top:-12px;inset-inline-start:-12px}
+}
+/* Small phones: bring the login form closer to the top */
+@media(max-width:480px){.auth-lead{display:none}.auth-story h1::after{margin-top:10px}}
+/* Landscape phones (short screens): compact chrome, map fits the screen, zone sheet on the side */
+@media(max-height:500px) and (orientation:landscape){
+  .topbar{margin:6px 10px 8px;padding:5px 8px;top:6px}
+  .iconbtn,.tools #auth-open,.tools #auth-signout,#theme,.crbtn{height:34px;min-height:34px}
+  .tools select{min-height:34px;padding-block:4px}
+  .brand-mark{width:28px;height:32px}
+  .brand-wordmark{max-height:22px}
+  .tools .auth-user{display:none}
+  #simb{margin:0 10px 8px;padding:6px 10px;font-size:12px}
+  #v-map.on{min-height:260px}
+  .dock{width:250px}
+  .dock:not(.min){max-height:calc(100% - 24px)}
+  #drawer{top:10px;bottom:10px;height:auto;inset-inline:auto 58px;width:min(340px,56%);transform:translateX(calc(100% + 30px))}
+  [dir=rtl] #drawer{inset-inline:auto 58px;transform:translateX(calc(-100% - 30px))}
+  #drawer.on,[dir=rtl] #drawer.on{transform:none}
+  #crisis{height:calc(100dvh - var(--nh) - 6px)}
+  .modal .clay{max-height:calc(100dvh - 24px)}
+  .auth-gate{padding:12px}
+}
+@media(max-width:760px){.sgrid{grid-template-columns:minmax(0,1fr)}.sgrid>*{min-width:0}}

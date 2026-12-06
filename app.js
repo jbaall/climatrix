@@ -655,6 +655,7 @@ function leafletAdapter(el) {
 }
 
 function showTip(ev, z) {
+  if (matchMedia("(hover: none)").matches) return; // touch: a tap opens the zone sheet; a hover tooltip would stay stuck
   const tip = $("#tip");
   const d = ev || {};
   const g = dang(z);
@@ -832,6 +833,7 @@ function dangerHtml(z, g) {
     "<br><span class=\"mu\">" + esc(t("drawer.break", { f: z.f, cr: E.cr(S.rain), fs: g.fs, u: z.u, ct: E.ct(g.te), hs: g.hs })) + "</span>";
 }
 function pick(id) {
+  hideTip(); // a tap on touch screens leaves the hover tooltip behind
   const hint = $("#hint");
   if (hint) hint.remove();
   const z = Z.find((x) => x.id === id);
