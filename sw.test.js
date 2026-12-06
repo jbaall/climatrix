@@ -67,3 +67,35 @@ test("offline navigation fails explicitly if the app shell is not cached", async
   });
   assert.equal(response.type, "error");
 });
+
+test("online runtime caching stays bounded: tiles and APIs are not stored, navigations refresh one shell", async () => {
+  const handlers = {};
+  const stored = [];
+  const sandbox = {
+    self: {
+      location: { origin: "https://climatrix.test" },
+      addEventListener(name, handler) { handlers[name] = handler; },
+      skipWaiting() {},
+      clients: { claim() {} }
+    },
+    caches: { async open() { return { async match() { return null; }, async put(key) { stored.push(typeof key === "string" ? key : key.url); } }; } },
+    fetch: async () => Object.assign(new Response("ok"), {}),
+    Response,
+    URL,
+    console
+  };
+  vm.runInNewContext(fs.readFileSync(require.resolve("./sw.js"), "utf8"), sandbox);
+  const ok = new Response("ok");
+  sandbox.fetch = async () => ({ ok: true, type: "basic", clone: () => ok });
+  const run = async (url, mode) => {
+    let pending;
+    handlers.fetch({ request: { method: "GET", url, mode }, respondWith(value) { pending = value; } });
+    await pending;
+  };
+  await run("https://climatrix.test/data/tiles/flood/14/8800/6300.png", "no-cors");
+  await run("https://climatrix.test/api/monitor", "cors");
+  await run("https://climatrix.test/?open=dashboard&simulation=1&rain=60", "navigate");
+  await run("https://climatrix.test/?open=dashboard&simulation=1&rain=12", "navigate");
+  await run("https://climatrix.test/i18n/fr.json", "cors");
+  assert.deepEqual(stored, ["./index.html", "./index.html", "https://climatrix.test/i18n/fr.json"]);
+});

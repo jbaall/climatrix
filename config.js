@@ -1,14 +1,12 @@
 // Configuration du site — à adapter avant la mise en ligne.
 window.RCR_CONFIG = {
-  // Set true after adding QGIS XYZ PNG tiles under data/tiles/{flood,heat,multi}.
-  RISK_TILES_ENABLED: false,
+  // XYZ PNG tiles under data/tiles/{flood,heat,multi}, built from open data by tools/build_risk_raster.js.
+  RISK_TILES_ENABLED: true,
   // Point météo (centre de la commune de Raoued)
   LAT: 36.9569,
   LON: 10.1915,
   // Actualisation automatique de la météo (minutes)
   REFRESH_MINUTES: 10,
-  // Vercel endpoint; use "/.netlify/functions/alert" for a Netlify-only deployment.
-  ALERT_ENDPOINT: "/api/telegram-alert",
   // Vercel function that emails opted-in users when an authorized simulation starts.
   SIMULATION_EMAIL_ENDPOINT: "/api/simulation-alert",
   PUSH_SUBSCRIPTION_ENDPOINT: "/api/push-subscription",

@@ -13,7 +13,8 @@
 const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
-const cache = path.resolve(process.argv[2] || path.join(__dirname, "cache"));
+const cacheArg = process.argv.slice(2).find((a) => !a.startsWith("--"));
+const cache = path.resolve(cacheArg || path.join(__dirname, "cache"));
 const OUT = path.join(__dirname, "..", "data", "tiles");
 const read = (f) => JSON.parse(fs.readFileSync(path.join(cache, f), "utf8"));
 
@@ -133,6 +134,95 @@ const summary = zones.features.map((f) => {
   return { zone: f.properties.nom_zone, cells: n, flood_raster_class: n ? cls(fs_ / n) : null, heat_raster_class: n ? cls(hs / n) : null, flood_thesis: f.properties.risque_inondation, heat_thesis: f.properties.risque_icu };
 });
 console.table(summary);
+
+/* ---------- per-zone exposure indicators (OpenStreetMap) ----------
+   Requires tools/cache/indicators.json (node tools/fetch_indicators.js).
+   - risque_inondation / risque_icu: class of the zone's mean percentile (above); Sebkha (open water/wetland,
+     outside the delegation mask) is set by rule: flood 5 (accumulation zone), heat 1 (cooling water body).
+   - routes_exposees_km: length of OSM roads inside the zone that cross flood-susceptibility classes 4–5
+     (all roads in Sebkha).
+   - enjeux_sensibles: OSM schools, kindergartens, colleges, universities, hospitals, clinics, doctors,
+     nursing homes and social facilities inside the zone.
+   - residentiel_pct: share of the zone's cells that are residential land use (OSM) or contain buildings (OSM).
+   With --write-zones, these values are written into data/zones.geojson and meta.status becomes "open-data". */
+const indPath = path.join(cache, "indicators.json");
+if (fs.existsSync(indPath)) {
+  const IND = read("indicators.json");
+  const floodClass = (k) => Math.min(5, 1 + Math.floor(flood[k] * 5));
+  const cellOf = (la, lo) => {
+    const i = Math.round((lo - BB.w) / D), j = Math.round((la - BB.s) / D);
+    return i >= 0 && i < NX && j >= 0 && j < NY ? idx(i, j) : -1;
+  };
+  const km = (a, b) => {
+    const R = 6371, rad = Math.PI / 180;
+    const dLa = (b[0] - a[0]) * rad, dLo = (b[1] - a[1]) * rad;
+    const h = Math.sin(dLa / 2) ** 2 + Math.cos(a[0] * rad) * Math.cos(b[0] * rad) * Math.sin(dLo / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(h));
+  };
+  const resGrid = rasterize(IND.residential);
+  const segments = [];
+  IND.roads.forEach((line) => {
+    for (let s = 1; s < line.length; s++) {
+      const a = line[s - 1], b = line[s];
+      segments.push({ mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], len: km(a, b) });
+    }
+  });
+  const indicators = zones.features.map((f) => {
+    const id = f.properties.code_zone;
+    const polys = gjRings(f.geometry);
+    const flat = polys.flat(2);
+    const box = flat.reduce((m, [la, lo]) => ({ s: Math.min(m.s, la), n: Math.max(m.n, la), w: Math.min(m.w, lo), e: Math.max(m.e, lo) }), { s: 90, n: -90, w: 180, e: -180 });
+    const inZone = (la, lo) => la >= box.s && la <= box.n && lo >= box.w && lo <= box.e && inGeo(la, lo, polys);
+    let exposed = 0;
+    segments.forEach(({ mid, len }) => {
+      if (!inZone(mid[0], mid[1])) return;
+      const k = cellOf(mid[0], mid[1]);
+      if (id === "seb" || (k >= 0 && mask[k] && floodClass(k) >= 4)) exposed += len;
+    });
+    const sites = IND.sites.filter((p) => inZone(p.lat, p.lon)).length;
+    let cells = 0, res = 0;
+    for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
+      const [la, lo] = cellLL(i, j);
+      if (!inZone(la, lo)) continue;
+      cells++;
+      if (resGrid[idx(i, j)] || bld[idx(i, j)] > 0) res++;
+    }
+    const s = summary.find((x) => x.zone === f.properties.nom_zone) || {};
+    return {
+      id,
+      zone: f.properties.nom_zone,
+      flood: id === "seb" ? 5 : s.flood_raster_class,
+      heat: id === "seb" ? 1 : s.heat_raster_class,
+      roads_km: Math.round(exposed * 10) / 10,
+      sites,
+      residential_pct: id === "seb" ? 0 : (cells ? Math.round(100 * res / cells) : 0)
+    };
+  });
+  console.table(indicators);
+  if (process.argv.includes("--write-zones")) {
+    const file = path.join(__dirname, "..", "data", "zones.geojson");
+    const fc = JSON.parse(fs.readFileSync(file, "utf8"));
+    fc.features.forEach((f) => {
+      const v = indicators.find((x) => x.id === f.properties.code_zone);
+      if (!v || v.flood == null || v.heat == null) return;
+      Object.assign(f.properties, {
+        risque_inondation: v.flood,
+        risque_icu: v.heat,
+        routes_exposees_km: v.roads_km,
+        enjeux_sensibles: v.sites,
+        residentiel_pct: v.residential_pct
+      });
+    });
+    fc.meta = Object.assign({}, fc.meta, {
+      status: "open-data",
+      note: "Classes de risque et indicateurs calculés à partir de données ouvertes (" + new Date().toISOString().slice(0, 10) + ") avec tools/build_risk_raster.js : indicatifs, non validés sur le terrain. Remplacez-les par des résultats SIG validés puis passez meta.status à final.",
+      method: "Inondation = 0,50·altitude basse (Copernicus DEM GLO-90) + 0,30·proximité eau/zones humides (OSM) + 0,20·densité bâtie (OSM) ; ICU = 0,70·densité bâtie + 0,30·absence de végétation (OSM) ; classes = quintiles dans la délégation, moyenne par zone. Sebkha (plan d’eau) : inondation 5, ICU 1 par règle. Routes exposées = routes OSM en classes d’inondation 4–5 ; enjeux sensibles = écoles, crèches, établissements de santé et sociaux OSM ; part résidentielle = cellules ~80 m en usage résidentiel ou bâties (OSM).",
+      data_sources: "© contributeurs OpenStreetMap (ODbL) ; Copernicus DEM GLO-90 via Open-Meteo Elevation API."
+    });
+    fs.writeFileSync(file, JSON.stringify(fc, null, 2) + "\n");
+    console.log("zones.geojson updated (meta.status = open-data)");
+  }
+}
 
 /* ---------- PNG tiles ---------- */
 const CRC = new Int32Array(256).map((_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c; });

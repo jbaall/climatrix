@@ -1,13 +1,13 @@
 {
   "name": "raoued-climrisk",
   "private": true,
-  "description": "Raoued-ClimRisk static site, Vercel API, and Netlify functions",
+  "description": "Climatrix (Raoued) static site and Vercel API",
   "scripts": {
-    "test": "node --test engine.test.js api/simulation-alert.test.js api/telegram-alert.test.js api/push-subscription.test.js sw.test.js",
+    "test": "node --test engine.test.js api/simulation-alert.test.js api/push-subscription.test.js api/monitor.test.js api/history-report.test.js sw.test.js",
     "start": "npx serve ."
   },
   "dependencies": {
-    "@netlify/blobs": "^8.2.0",
+    "nodemailer": "^6.10.1",
     "web-push": "^3.6.7"
   },
   "devDependencies": {

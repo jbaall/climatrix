@@ -11,6 +11,15 @@ function verified(user) {
   return !!(user && (user.email_confirmed_at || user.confirmed_at));
 }
 const ROLES = new Set(["CITOYEN", "PROTECTION_CIVILE", "SOCIETE_CIVILE", "MUNICIPALITE"]);
+// Browser push services only (Chrome/Edge/Opera, Firefox, Windows, Safari): the server later sends
+// notifications to this URL, so arbitrary hosts are refused.
+const PUSH_HOSTS = [
+  /^fcm\.googleapis\.com$/,
+  /^android\.googleapis\.com$/,
+  /^updates\.push\.services\.mozilla\.com$/,
+  /(^|\.)notify\.windows\.com$/,
+  /(^|\.)push\.apple\.com$/
+];
 
 module.exports = async function pushSubscription(req, res) {
   if (req.method !== "POST") {
@@ -34,6 +43,7 @@ module.exports = async function pushSubscription(req, res) {
   try {
     endpoint = new URL(String(body.endpoint || ""));
     if (endpoint.protocol !== "https:" || endpoint.href.length > 2048) throw new Error("Invalid push endpoint");
+    if (!PUSH_HOSTS.some((host) => host.test(endpoint.hostname))) throw new Error("Unknown push service");
   } catch {
     return respond(res, 400, { ok: false, code: "invalid_subscription" });
   }

@@ -1,4 +1,4 @@
-const CACHE = "climatrix-v10";
+const CACHE = "climatrix-v11";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -20,8 +20,18 @@ const APP_SHELL = [
   "./i18n/ar.json",
   "./vendor/leaflet.css",
   "./vendor/leaflet.js",
-  "./vendor/chart.umd.min.js"
+  "./vendor/chart.umd.min.js",
+  "./vendor/supabase.js"
 ];
+// Runtime caching is limited to the app's own static files; map tiles and API calls are never cached,
+// and every page navigation refreshes the single cached app shell (so the cache cannot grow without bound).
+const SHELL_PATHS = new Set(APP_SHELL.map((p) => new URL(p, self.location.origin + "/").pathname));
+function cacheKeyFor(request, url) {
+  if (request.mode === "navigate") return "./index.html";
+  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/data/tiles/")) return null;
+  if (SHELL_PATHS.has(url.pathname) || /^\/(assets|i18n|vendor)\//.test(url.pathname) || /^\/data\/[^/]+\.geojson$/.test(url.pathname)) return request;
+  return null;
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(APP_SHELL)));
@@ -45,8 +55,9 @@ self.addEventListener("fetch", (event) => {
     const cache = await caches.open(CACHE);
     try {
       const response = await fetch(event.request);
-      if (response.ok && response.type === "basic" && !requestUrl.pathname.includes("/api/")) {
-        await cache.put(event.request, response.clone());
+      const key = cacheKeyFor(event.request, requestUrl);
+      if (key && response.ok && response.type === "basic") {
+        await cache.put(key, response.clone());
       }
       return response;
     } catch (error) {
@@ -83,7 +94,7 @@ self.addEventListener("push", (event) => {
     body,
     icon: "assets/climatrix-mark.png",
     badge: "assets/climatrix-mark.png",
-    tag: "climatrix-simulation-push",
+    tag: /^[a-z0-9-]{1,40}$/.test(String(payload.tag || "")) ? payload.tag : "climatrix-simulation-push",
     renotify: true,
     requireInteraction: level === "Alerte Rouge",
     vibrate: level === "Alerte Rouge" ? [400, 120, 400, 120, 800] : [250, 120, 250],

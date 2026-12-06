@@ -1,12 +1,13 @@
 ---
-description: Raoued-ClimRisk project rules
+description: Climatrix (Raoued) project rules
 alwaysApply: true
 ---
-- Static site, no build step unless a task says so. Plain JS, no frameworks, no new dependencies unless the task allows it (CDN only).
-- UI text is French. Code and comments in English.
+- Static front end, no build step. Plain JS, no frameworks; no new dependencies unless the task needs them.
+- UI text goes through t() keys in i18n/fr.json, en.json and ar.json. Code and comments in English.
 - Never put user/data strings into innerHTML without esc().
-- Never expose secrets in client code (no Telegram token). Secrets live in Netlify env vars.
-- Alert rules and thresholds are defined in CURSOR_BRIEF.md section 5: do not change them.
-- Use the latest supplied reference map's names for map zones: Enkhilet, Jaafar, Raoued, Sidi Amor Bou Khtioua, Sebkha, El Medina El Fadhla, and Borj El Touil.
-- Make minimal edits. Do not reformat unrelated code. Show diffs. One task per change.
+- Never expose secrets in client code. Secrets live only in Vercel environment variables.
+- Alert rules and thresholds are defined in CURSOR_BRIEF.md section 4: do not change them.
+- Use the reference map's zone names: Enkhilet, Jaafar, Raoued, Sidi Amor Bou Khtioua, Sebkha, El Medina El Fadhla, Borj El Touil.
+- Risk data comes from data/zones.geojson (meta.status seed | open-data | final); keep engine.js ZBASE in sync.
+- Make minimal edits. Do not reformat unrelated code. One task per change. npm test must pass.
 - Simulated values must always be visibly marked as simulation.

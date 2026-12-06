@@ -99,7 +99,10 @@
     "emailPreferenceError": "Impossible de modifier votre préférence e-mail.",
     "roleSaveError": "Impossible d’enregistrer ce tableau de bord.",
     "signOutError": "La déconnexion a échoué.",
-    "close": "Fermer"
+    "close": "Fermer",
+    "weatherAlertsOptIn": "Recevoir les alertes météo réelles par e-mail",
+    "weatherOptInSaved": "Les e-mails d’alerte météo sont activés.",
+    "weatherOptOutSaved": "Les e-mails d’alerte météo sont désactivés."
   },
   "dashboard": {
     "title": "Mon tableau de bord",
@@ -142,7 +145,8 @@
         "title": "Pilotage municipal",
         "summary": "Priorisez les zones selon les risques, les alertes et les prévisions météo."
       }
-    }
+    },
+    "openDataNotice": "Indicateurs calculés à partir de données ouvertes (OpenStreetMap, Copernicus DEM) : indicatifs, ils ne doivent pas guider seuls une intervention."
   },
   "home": {
     "badge": "Commune de Raoued · Gouvernorat de l’Ariana",
@@ -169,7 +173,8 @@
     "m2": "Météo prévue",
     "m2b": "Coefficient 0 à 4 selon le cumul de pluie sur 24 h et la température maximale prévue.",
     "m3": "Niveau d’alerte",
-    "m3b": "Règles indicatives non calibrées : score = classe × coefficient. Les résultats ne sont pas des probabilités ni des alertes officielles."
+    "m3b": "Règles indicatives non calibrées : score = classe × coefficient. Les résultats ne sont pas des probabilités ni des alertes officielles.",
+    "openDataNotice": "Indicateurs calculés à partir de données ouvertes (OpenStreetMap, Copernicus DEM) : indicatifs, non validés sur le terrain."
   },
   "kpi": {
     "zones": "zones suivies",
@@ -308,7 +313,18 @@
     "authOut": "Se déconnecter",
     "authWait": "Lien envoyé. Ouvrez-le sur cet appareil.",
     "authNeed": "Indiquez l’e-mail municipal",
-    "authFail": "Envoi du lien impossible"
+    "authFail": "Envoi du lien impossible",
+    "submitted": "Rapport envoyé : il apparaîtra dans l’historique partagé après validation.",
+    "submitInvalid": "Rapport refusé : vérifiez la date, la zone et la source.",
+    "review": "Signalements à valider ({n})",
+    "reviewTitle": "Signalements en attente de validation",
+    "reviewEmpty": "Aucun signalement en attente.",
+    "approve": "Valider",
+    "reject": "Refuser",
+    "approved": "Signalement validé et publié dans l’historique.",
+    "rejected": "Signalement refusé.",
+    "reviewError": "Impossible d’enregistrer la décision.",
+    "submittedBy": "Proposé par"
   },
   "ada": {
     "title": "Matrice d’adaptation spatialisée",
@@ -405,8 +421,9 @@
   },
   "footer": {
     "main": "WebGIS & Système d’Aide à la Décision Spatiale · Mémoire de fin d’études en Géomatique — Commune de Raoued.",
-    "map": "Fonds de carte : Google Maps ou OpenStreetMap / CARTO / Esri · météo : Open-Meteo, actualisée automatiquement.",
-    "seed": "Données de susceptibilité provisoires (à remplacer par les résultats finaux du projet SIG). "
+    "map": "Fonds de carte : OpenStreetMap / CARTO / Esri · météo : Open-Meteo, actualisée automatiquement.",
+    "seed": "Données de susceptibilité provisoires (à remplacer par les résultats finaux du projet SIG). ",
+    "openData": "Susceptibilité et enjeux calculés à partir de données ouvertes (OpenStreetMap, Copernicus DEM), indicatifs. "
   },
   "drawer": {
     "floodName": "Susceptibilité inondation",

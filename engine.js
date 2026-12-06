@@ -1,19 +1,20 @@
 /* Raoued-ClimRisk alert engine.
    Browser: window.RCR_ENGINE. Node: module.exports.
-   Thresholds are the thesis rules (CURSOR_BRIEF section 5). Do not change them. */
+   Thresholds are the thesis rules (CURSOR_BRIEF section 5). Do not change them.
+   ZBASE mirrors data/zones.geojson (open-data values from tools/build_risk_raster.js) as an offline fallback. */
 (function (root, factory) {
   const api = factory();
   if (typeof module === "object" && module.exports) module.exports = api;
   if (root) root.RCR_ENGINE = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   const ZBASE = [
-    { id: "enk", n: "Enkhilet", ll: [10.1949906, 36.8906391], f: 5, u: 4, km: 14.2, sc: 3, res: 62, typ: "Habitat informel dense", d: "Topographie plate et basse, forte densité d’habitat informel, sols très imperméabilisés, drainage pluvial insuffisant." },
-    { id: "jaa", n: "Jaafar", ll: [10.1875448, 36.9070094], f: 4, u: 5, km: 9.6, sc: 4, res: 71, typ: "Noyau urbain dense", d: "Noyau très dense, rues étroites, canopée quasi absente, fort piégeage thermique et ruissellement routier." },
-    { id: "pla", n: "Raoued", ll: [10.1993680, 36.9551389], f: 5, u: 2, km: 11.8, sc: 2, res: 38, typ: "Frange littorale", d: "Bande côtière et marge Chott/Sebkha : submersion marine + accumulation pluviale ; la brise marine tempère l’ICU." },
-    { id: "sid", n: "Sidi Amor Bou Khtioua", ll: [10.1583838, 36.9615002], f: 5, u: 3, km: 12.5, sc: 2, res: 44, typ: "Dépression de la Sebkha", d: "Dépression en bordure de la Sebkha Ariana, nappe proche de la surface, fort risque de coupure routière." },
-    { id: "seb", n: "Sebkha", ll: [10.2301812, 36.9286423], f: 5, u: 2, km: 8.0, sc: 2, res: 0, typ: "Plan d’eau naturel / zone humide", d: "Zone basse à nappe proche de la surface, forte accumulation pluviale et vulnérabilité aux crues." },
-    { id: "hes", n: "El Medina El Fadhla", ll: [10.1631689, 36.8983613], f: 3, u: 3, km: 6.4, sc: 2, res: 33, typ: "Transition périurbaine", d: "Expansion résidentielle rapide sur sols sablo-argileux perméables." },
-    { id: "bor", n: "Borj El Touil", ll: [10.1428485, 36.9270299], f: 2, u: 1, km: 3.2, sc: 1, res: 8, typ: "Agricole / relief", d: "Secteur agricole légèrement plus élevé au nord-ouest : infiltration naturelle et rafraîchissement par la végétation." }
+    { id: "enk", n: "Enkhilet", ll: [10.1949906, 36.8906391], f: 4, u: 5, km: 38.1, sc: 11, res: 100, typ: "Habitat informel dense", d: "Topographie plate et basse, forte densité d’habitat informel, sols très imperméabilisés, drainage pluvial insuffisant." },
+    { id: "jaa", n: "Jaafar", ll: [10.1875448, 36.9070094], f: 4, u: 4, km: 45.1, sc: 4, res: 99, typ: "Noyau urbain dense", d: "Noyau très dense, rues étroites, canopée quasi absente, fort piégeage thermique et ruissellement routier." },
+    { id: "pla", n: "Raoued", ll: [10.1993680, 36.9551389], f: 5, u: 3, km: 189.9, sc: 3, res: 56, typ: "Frange littorale", d: "Bande côtière et marge Chott/Sebkha : submersion marine + accumulation pluviale ; la brise marine tempère l’ICU." },
+    { id: "sid", n: "Sidi Amor Bou Khtioua", ll: [10.1583838, 36.9615002], f: 3, u: 3, km: 20.7, sc: 0, res: 23, typ: "Dépression de la Sebkha", d: "Dépression en bordure de la Sebkha Ariana, nappe proche de la surface, fort risque de coupure routière." },
+    { id: "seb", n: "Sebkha", ll: [10.2301812, 36.9286423], f: 5, u: 1, km: 26.1, sc: 0, res: 0, typ: "Plan d’eau naturel / zone humide", d: "Zone basse à nappe proche de la surface, forte accumulation pluviale et vulnérabilité aux crues." },
+    { id: "hes", n: "El Medina El Fadhla", ll: [10.1631689, 36.8983613], f: 2, u: 4, km: 2.4, sc: 1, res: 55, typ: "Transition périurbaine", d: "Expansion résidentielle rapide sur sols sablo-argileux perméables." },
+    { id: "bor", n: "Borj El Touil", ll: [10.1428485, 36.9270299], f: 2, u: 2, km: 0, sc: 0, res: 5, typ: "Agricole / relief", d: "Secteur agricole légèrement plus élevé au nord-ouest : infiltration naturelle et rafraîchissement par la végétation." }
   ];
   const ZONE_ALIASES = {
     enk: ["Nkhilet"],

@@ -16,7 +16,7 @@ test("rain 0 stays Normal", () => {
 });
 
 test("60 mm and flood class 5 is Alerte Rouge at 20", () => {
-  const g = E.score(enk, 60, 20);
+  const g = E.score({ f: 5, u: 1 }, 60, 20);
   assert.equal(g.fs, 20);
   assert.equal(g.lv, "Alerte Rouge");
   assert.equal(g.h, "Inondation");
@@ -31,7 +31,7 @@ test("12 mm and flood class 4 is Alerte Orange at 8", () => {
 });
 
 test("44 °C and UHI 5 is Alerte Rouge via +2.5 °C", () => {
-  const g = E.score(jaa, 0, 44);
+  const g = E.score({ f: 1, u: 5 }, 0, 44);
   assert.equal(g.te, 46.5);
   assert.equal(E.ct(46.5), 4);
   assert.equal(g.hs, 20);
@@ -93,22 +93,22 @@ test("municipal message matches the French template", () => {
   const msg = E.alertMessage({ role: "MUNICIPALITE", rain: 60, temp: 20, weatherOk: true });
   assert.equal(
     msg.text,
-    "[ALERTE ROUGE — INONDATION] cumul 60 mm. Priorité d’intervention : Enkhilet. Zones critiques : Enkhilet & Raoued. Actions : Déployer équipes voirie, curage d’urgence des exutoires Sebkha, activer la cellule communale."
+    "[ALERTE ROUGE — INONDATION] cumul 60 mm. Priorité d’intervention : Raoued. Zones critiques : Raoued & Sebkha. Actions : Déployer équipes voirie, curage d’urgence des exutoires Sebkha, activer la cellule communale."
   );
 });
 
 test("simulation ranking lists every zone from highest to lowest risk", () => {
   const result = E.alertMessage({ role: "MUNICIPALITE", rain: 60, temp: 20, weatherOk: true });
   assert.deepEqual(result.rankedZones.map((zone) => zone.name), [
-    "Enkhilet",
     "Raoued",
     "Sebkha",
-    "Sidi Amor Bou Khtioua",
+    "Enkhilet",
     "Jaafar",
-    "El Medina El Fadhla",
-    "Borj El Touil"
+    "Sidi Amor Bou Khtioua",
+    "Borj El Touil",
+    "El Medina El Fadhla"
   ]);
-  assert.deepEqual(result.rankedZones.map((zone) => zone.score), [20, 20, 20, 20, 16, 12, 8]);
+  assert.deepEqual(result.rankedZones.map((zone) => zone.score), [20, 20, 16, 16, 12, 8, 8]);
 });
 
 test("simulation ranking uses susceptibility to break equal dynamic scores", () => {
@@ -182,7 +182,9 @@ test("geojson validation never throws and accepts the seed file", () => {
 test("seed zone polygons retain their mapped sources and reference labels", () => {
   const fc = JSON.parse(fs.readFileSync(path.join(__dirname, "data", "zones.geojson"), "utf8"));
   const water = JSON.parse(fs.readFileSync(path.join(__dirname, "data", "sebkha-ariana.geojson"), "utf8"));
-  assert.equal(fc.meta.status, "seed");
+  assert.equal(fc.meta.status, "open-data");
+  assert.match(fc.meta.data_sources, /OpenStreetMap/);
+  assert.match(fc.meta.method, /Copernicus DEM/);
   assert.match(fc.meta.geometry_source, /OpenStreetMap/);
   assert.equal(fc.features.length, 7);
   assert.deepEqual(fc.features.map((feature) => feature.properties.nom_zone), [

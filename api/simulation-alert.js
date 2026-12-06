@@ -137,7 +137,7 @@ function alertEmail(user, scenario, zones, dashboardUrl, isSender) {
   ].join("");
   return { to: user.email, subject, text, html };
 }
-async function listRecipients(baseUrl, serviceKey, senderId) {
+async function listRecipients(baseUrl, serviceKey, senderId, optInKey = "simulation_alerts_opt_in") {
   const recipients = [];
   const seen = new Set();
   for (let page = 1; page <= MAX_PAGES; page++) {
@@ -152,7 +152,7 @@ async function listRecipients(baseUrl, serviceKey, senderId) {
       const email = String(user.email || "").trim();
       const key = email.toLowerCase();
       if (user.id === senderId || !email || !verified(user) || !user.user_metadata ||
-          user.user_metadata.simulation_alerts_opt_in !== true || seen.has(key)) continue;
+          user.user_metadata[optInKey] !== true || seen.has(key)) continue;
       seen.add(key);
       recipients.push(user);
       if (recipients.length > MAX_RECIPIENTS) {
@@ -165,7 +165,25 @@ async function listRecipients(baseUrl, serviceKey, senderId) {
   }
   throw new Error("Supabase user directory exceeded the safe pagination limit");
 }
+let smtpTransport = null;
+function smtpConfigured() {
+  return !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
+}
+// Gmail (or any SMTP server) when SMTP_* is set; otherwise the Resend API.
 async function sendEmail(email, scenarioId, userId) {
+  if (smtpConfigured()) {
+    if (!smtpTransport) {
+      const port = Number(process.env.SMTP_PORT || 465);
+      smtpTransport = require("nodemailer").createTransport({
+        host: process.env.SMTP_HOST,
+        port,
+        secure: port === 465,
+        auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
+      });
+    }
+    await smtpTransport.sendMail(Object.assign({ from: process.env.EMAIL_FROM || process.env.SMTP_USER }, email));
+    return;
+  }
   const idempotencyKey = crypto.createHash("sha256").update(`${scenarioId}:${userId}`).digest("hex");
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
@@ -241,7 +259,7 @@ async function removeExpiredSubscription(baseUrl, serviceKey, endpoint) {
   });
   if (!response.ok) throw new Error("Expired push subscription cleanup failed with HTTP " + response.status);
 }
-async function sendPushNotifications(baseUrl, serviceKey, senderId, scenario, zones, dashboardUrl) {
+async function sendPushNotifications(baseUrl, serviceKey, senderId, buildMessage) {
   const publicKey = process.env.VAPID_PUBLIC_KEY;
   const privateKey = process.env.VAPID_PRIVATE_KEY;
   const subject = process.env.VAPID_SUBJECT;
@@ -276,7 +294,7 @@ async function sendPushNotifications(baseUrl, serviceKey, senderId, scenario, zo
         await webPush.sendNotification({
           endpoint: subscription.endpoint,
           keys: { p256dh: subscription.p256dh, auth: subscription.auth }
-        }, JSON.stringify(pushMessage(subscription, scenario, zones, dashboardUrl)), {
+        }, JSON.stringify(buildMessage(subscription)), {
           TTL: 3600,
           urgency: "high"
         });
@@ -308,12 +326,11 @@ module.exports = async function simulationAlert(req, res) {
     "SUPABASE_URL",
     "SUPABASE_ANON_KEY",
     "SUPABASE_SERVICE_ROLE_KEY",
-    "RESEND_API_KEY",
-    "EMAIL_FROM",
     "SITE_URL",
     "SIMULATION_ADMIN_EMAILS"
   ];
-  if (required.some((name) => !process.env[name])) {
+  const mailer = smtpConfigured() || (process.env.RESEND_API_KEY && process.env.EMAIL_FROM);
+  if (!mailer || required.some((name) => !process.env[name])) {
     return respond(res, 503, { ok: false, code: "not_configured" });
   }
   const authorization = req.headers.authorization || req.headers.Authorization || "";
@@ -367,7 +384,7 @@ module.exports = async function simulationAlert(req, res) {
     try {
       push = Object.assign(push, await sendPushNotifications(
         baseUrl, process.env.SUPABASE_SERVICE_ROLE_KEY, sender.id,
-        scenario, zones, accountUrl.toString()
+        (subscription) => pushMessage(subscription, scenario, zones, accountUrl.toString())
       ));
     } catch (error) {
       push.error = true;
@@ -395,4 +412,10 @@ module.exports = async function simulationAlert(req, res) {
     console.error("Simulation alert endpoint failed", error);
     return respond(res, 500, { ok: false, code: "delivery_failed" });
   }
+};
+
+// Shared with api/monitor.js (automatic real-weather alerts).
+module.exports.internals = {
+  ROLES, ROLE_NAMES, escapeHtml, verified, siteUrl, smtpConfigured, sendEmail,
+  listRecipients, sendPushNotifications, adaptationPlans
 };

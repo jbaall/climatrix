@@ -82,7 +82,7 @@ test("simulation email reaches the sender plus verified, opted-in recipients wit
     for (const name of ["Enkhilet", "Jaafar", "Raoued", "Sebkha", "Sidi Amor Bou Khtioua", "El Medina El Fadhla", "Borj El Touil"]) {
       assert.ok(message.text.includes(name), "email includes " + name);
     }
-    assert.match(message.text, /1\. Enkhilet — Inondation, Alerte Rouge \(score 20\)/);
+    assert.match(message.text, /1\. Raoued — Inondation, Alerte Rouge \(score 20\)/);
     assert.match(message.text, /Mesures d’adaptation prioritaires selon le type et le niveau de risque/);
     assert.match(message.text, /Bassins de rétention paysagers/);
     assert.doesNotMatch(message.text, /Corridors verts urbains|Arbres d’alignement à large canopée/);
@@ -110,7 +110,7 @@ test("simulation email reaches the sender plus verified, opted-in recipients wit
   const orangeMessages = messages.slice(3);
   assert.equal(orangeMessages.length, 3);
   for (const message of orangeMessages) {
-    assert.match(message.text, /Enkhilet — Inondation, Alerte Orange \(score 10\)/);
+    assert.match(message.text, /Raoued — Inondation, Alerte Orange \(score 10\)/);
     assert.match(message.text, /Bassins de rétention paysagers/);
     assert.match(message.text, /Resize channels toward the Sebkha|Recalibrage des canaux vers la Sebkha/);
     assert.doesNotMatch(message.text, /Chaussées drainantes/);
@@ -125,7 +125,7 @@ test("simulation email reaches the sender plus verified, opted-in recipients wit
   const heatMessages = messages.slice(6);
   assert.equal(heatMessages.length, 3);
   for (const message of heatMessages) {
-    assert.match(message.text, /1\. Jaafar — Chaleur, Alerte Rouge \(score 20\)/);
+    assert.match(message.text, /1\. Enkhilet — Chaleur, Alerte Rouge \(score 20\)/);
     assert.match(message.text, /Corridors verts urbains/);
     assert.match(message.text, /Arbres d’alignement à large canopée/);
     assert.match(message.text, /Pergolas ombragées/);
@@ -225,4 +225,46 @@ test.after(() => {
     if (originalEnv[key] === undefined) delete process.env[key];
     else process.env[key] = originalEnv[key];
   });
+});
+
+test("simulation email is sent through SMTP (Gmail) when SMTP settings are configured", async (t) => {
+  installEnvironment();
+  const nodemailer = require("nodemailer");
+  const previousCreateTransport = nodemailer.createTransport;
+  const previousFetch = global.fetch;
+  const smtpEnv = { SMTP_HOST: "smtp.gmail.com", SMTP_PORT: "465", SMTP_USER: "sender@gmail.com", SMTP_PASS: "app-password" };
+  const previousSmtp = {};
+  Object.keys(smtpEnv).forEach((key) => { previousSmtp[key] = process.env[key]; process.env[key] = smtpEnv[key]; });
+  delete process.env.RESEND_API_KEY;
+  const sent = [];
+  let transportOptions = null;
+  nodemailer.createTransport = (options) => {
+    transportOptions = options;
+    return { sendMail: async (message) => { sent.push(message); return { messageId: "smtp-id" }; } };
+  };
+  global.fetch = async (url) => {
+    if (String(url).endsWith("/auth/v1/user")) {
+      return mockResponse({ id: "sender-id", email: "dispatcher@example.com", email_confirmed_at: "2026-01-01T00:00:00Z" }, 200);
+    }
+    if (String(url).includes("/auth/v1/admin/users")) return mockResponse({ users: [] }, 200);
+    throw new Error("Unexpected request URL: " + url);
+  };
+  t.after(() => {
+    global.fetch = previousFetch;
+    nodemailer.createTransport = previousCreateTransport;
+    Object.keys(previousSmtp).forEach((key) => {
+      if (previousSmtp[key] === undefined) delete process.env[key];
+      else process.env[key] = previousSmtp[key];
+    });
+  });
+
+  const response = await invoke({ rain: 60, temp: 27, simulationId: "123e4567-e89b-42d3-a456-426614174099" });
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.body.sent, 1);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].to, "dispatcher@example.com");
+  assert.equal(sent[0].from, "Climatrix <alerts@example.com>");
+  assert.match(sent[0].subject, /^\[SIMULATION\]/);
+  assert.match(sent[0].text, /Vous avez lancé cette simulation/);
+  assert.deepEqual(transportOptions, { host: "smtp.gmail.com", port: 465, secure: true, auth: { user: "sender@gmail.com", pass: "app-password" } });
 });

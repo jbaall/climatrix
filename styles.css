@@ -598,3 +598,5 @@ details.tg input,details.tg .btn{margin-top:8px;width:100%}
   .modal.on{display:block!important;position:static;background:none}
   .modal.on .clay{box-shadow:none;max-height:none}
 }
+
+@media (max-width:760px){.glab{font-size:10.5px}.glab small{font-size:9px}}

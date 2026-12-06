@@ -1,0 +1,75 @@
+{
+ "generated": "2026-12-06T16:41:12.130Z",
+ "bounds": {
+  "s": 36.874,
+  "n": 36.984,
+  "w": 10.113,
+  "e": 10.24
+ },
+ "minZoom": 10,
+ "maxNativeZoom": 16,
+ "status": "indicatif",
+ "method": "Proxy open data (pas le résultat AHP du mémoire) : inondation = 0,50·altitude basse (Copernicus DEM GLO-90) + 0,30·proximité eau/zones humides (OSM) + 0,20·densité bâtie (OSM) ; ICU = 0,70·densité bâtie + 0,30·absence de végétation (OSM) ; multi = 0,55·inondation + 0,45·ICU. Rangs percentiles dans la délégation → 5 classes quantiles.",
+ "sources": [
+  "Copernicus DEM GLO-90 via Open-Meteo Elevation API",
+  "© contributeurs OpenStreetMap (ODbL) via Overpass/Nominatim"
+ ],
+ "zones": [
+  {
+   "zone": "Enkhilet",
+   "cells": 640,
+   "flood_raster_class": 4,
+   "heat_raster_class": 5,
+   "flood_thesis": 5,
+   "heat_thesis": 4
+  },
+  {
+   "zone": "Jaafar",
+   "cells": 422,
+   "flood_raster_class": 4,
+   "heat_raster_class": 4,
+   "flood_thesis": 4,
+   "heat_thesis": 5
+  },
+  {
+   "zone": "Raoued",
+   "cells": 2261,
+   "flood_raster_class": 5,
+   "heat_raster_class": 3,
+   "flood_thesis": 5,
+   "heat_thesis": 2
+  },
+  {
+   "zone": "Sidi Amor Bou Khtioua",
+   "cells": 1492,
+   "flood_raster_class": 3,
+   "heat_raster_class": 3,
+   "flood_thesis": 5,
+   "heat_thesis": 3
+  },
+  {
+   "zone": "El Medina El Fadhla",
+   "cells": 1029,
+   "flood_raster_class": 2,
+   "heat_raster_class": 4,
+   "flood_thesis": 3,
+   "heat_thesis": 3
+  },
+  {
+   "zone": "Borj El Touil",
+   "cells": 2781,
+   "flood_raster_class": 2,
+   "heat_raster_class": 2,
+   "flood_thesis": 2,
+   "heat_thesis": 1
+  },
+  {
+   "zone": "Sebkha",
+   "cells": 0,
+   "flood_raster_class": null,
+   "heat_raster_class": null,
+   "flood_thesis": 5,
+   "heat_thesis": 2
+  }
+ ]
+}

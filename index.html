@@ -190,6 +190,10 @@
       <input type="checkbox" id="dashboard-email-alerts">
       <span data-i18n="auth.emailAlertsOptIn">Email me simulation alerts</span>
     </label>
+    <label class="dashboard-email-alerts dashboard-role" id="dashboard-weather-alerts-wrap" hidden>
+      <input type="checkbox" id="dashboard-weather-alerts">
+      <span data-i18n="auth.weatherAlertsOptIn">Recevoir les alertes météo réelles par e-mail</span>
+    </label>
     <label class="dashboard-role"><span data-i18n="dashboard.persona">Afficher comme</span>
       <select id="dashboard-role" data-i18n-aria="dashboard.persona" aria-label="Afficher comme">
         <option value="CITOYEN" data-i18n="nav.citizen">Citizen</option>
@@ -251,6 +255,7 @@
   <div class="phead">
     <div><h2 data-i18n="his.title">Archive des risques &amp; interventions</h2></div>
     <button type="button" class="btn" id="hadd" data-i18n="his.add">+ Rapport post-crise</button>
+    <button type="button" class="btn ghost" id="hreview" hidden>Signalements à valider</button>
   </div>
   <div class="clay pad">
     <div class="filters">
@@ -304,7 +309,7 @@
 
 <footer class="foot">
   <div><b>Climatrix</b> · <span data-i18n="footer.main">WebGIS &amp; Système d’Aide à la Décision Spatiale · Mémoire de fin d’études en Géomatique — Commune de Raoued.</span></div>
-  <div class="mu"><span id="dstat"></span><span data-i18n="footer.map">Fonds de carte : Google Maps ou OpenStreetMap / CARTO / Esri · météo : Open-Meteo, actualisée automatiquement.</span></div>
+  <div class="mu"><span id="dstat"></span><span data-i18n="footer.map">Fonds de carte : OpenStreetMap / CARTO / Esri · météo : Open-Meteo, actualisée automatiquement.</span></div>
 </footer>
 </div>
 
@@ -338,11 +343,6 @@
   <select id="cz" data-i18n-aria="sim.zone" aria-label="Zone du citoyen"></select>
   <div class="phone-inline" id="phoneinline" aria-hidden="true"></div>
   <button type="button" class="btn gr" id="jbtn" data-i18n="sim.jury">▶ Scénario guidé complet</button>
-  <details class="tg"><summary data-i18n="sim.tg">📲 Envoyer sur Telegram</summary>
-    <input id="tgt" type="password" data-i18n-ph="sim.key" placeholder="Clé d’envoi (ALERT_KEY)" autocomplete="off" data-i18n-aria="sim.key" aria-label="Clé d’envoi">
-    <button type="button" class="btn" id="tgb" data-i18n="sim.send">Envoyer l’alerte affichée</button>
-    <p class="mu small" data-i18n="sim.note">Envoi côté serveur : le token du bot n’est jamais exposé dans le navigateur.</p>
-  </details>
 </aside>
 
 <div id="phonefloat" class="phone" aria-live="polite" aria-hidden="true">

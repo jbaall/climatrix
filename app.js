@@ -188,13 +188,19 @@ function updateAuthUi() {
   if (user) S.role = validRole(user.user_metadata && user.user_metadata.dashboard_role);
   $("#dashboard-role").value = validRole(S.role);
   $("#dashboard-email").textContent = user ? user.email || "" : "";
-  const alertPreference = $("#dashboard-email-alerts");
-  if (alertPreference) {
-    alertPreference.checked = !!(user && user.user_metadata && user.user_metadata.simulation_alerts_opt_in === true);
-    alertPreference.disabled = !user;
-    $("#dashboard-email-alerts-wrap").hidden = !user;
-  }
+  [["#dashboard-email-alerts", "simulation_alerts_opt_in"], ["#dashboard-weather-alerts", "weather_alerts_opt_in"]].forEach(([id, field]) => {
+    const box = $(id);
+    if (!box) return;
+    box.checked = !!(user && user.user_metadata && user.user_metadata[field] === true);
+    box.disabled = !user;
+    $(id + "-wrap").hidden = !user;
+  });
   renderAuthMode();
+  const userId = user ? user.id : null;
+  if (userId !== S.reviewUser) {
+    S.reviewUser = userId;
+    refreshReviewButton();
+  }
 }
 function restoreSimulationFromAccountLink() {
   const params = new URLSearchParams(location.search);
@@ -267,7 +273,7 @@ function renderDashboard() {
       [t("dashboard.metricRain"), S.ok ? esc(fr(S.rain)) + " mm" : "—", "#38bdf8"]
     ]
   }[role];
-  $("#dashboard-data-note").textContent = t("dashboard.seedNotice");
+  $("#dashboard-data-note").textContent = t(S.dstat === "open-data" ? "dashboard.openDataNotice" : "dashboard.seedNotice");
   $("#dashboard-data-note").hidden = S.dstat === "final";
   $("#dashboard-metrics").innerHTML = metrics.map(([label, value, color]) =>
     `<div class="clay metric card"><span class="mlab">${esc(label)}</span><b class="big" style="color:${color}">${value}</b></div>`
@@ -543,12 +549,16 @@ function leafletAdapter(el) {
     if (!keys.length || !CFG.RISK_TILES_ENABLED) { setRasterNote("mock"); return; }
     setRasterNote("loading");
     keys.forEach((key) => {
+      // Tiles exist for zoom 10–16 inside this box (tools/build_risk_raster.js); deeper zooms reuse z16.
       const layer = L.tileLayer(riskUrls[key], {
         maxZoom: 19,
+        minZoom: 10,
+        maxNativeZoom: 16,
+        bounds: L.latLngBounds([36.874, 10.113], [36.984, 10.24]),
         opacity,
         transparent: true,
         zIndex: 350,
-        attribution: "Raster de risque — données SIG du projet"
+        attribution: "Raster de risque indicatif — données ouvertes (OSM, Copernicus DEM)"
       });
       layer.on("tileload", () => {
         if (epoch !== riskEpoch) return;
@@ -614,7 +624,7 @@ function leafletAdapter(el) {
     },
     line(path, options) {
       const line = L.polyline(path, { color: options.color, weight: options.weight, opacity: options.opacity, interactive: false });
-      return { show: toggler(line) };
+      return { show: toggler(line), style(o) { line.setStyle(o); } };
     },
     html(pos, html, o) {
       o = o || {};
@@ -655,7 +665,7 @@ function styleZ(z) {
       : rasterMode ? 0.02 : (sel ? Math.min(0.35, S.op * 1.2) : z.hov ? Math.min(0.3, S.op * 1.1) : S.op * (dim ? 0.55 : 1)),
     sw: sel ? 1.2 : 0.8,
     so: sel || z.hov ? 0.75 : 0.5,
-    sc: "#000000",
+    sc: sim ? "#f8fafc" : "#000000",
     z: sel || z.hov ? 3 : 1
   };
   z.pgs.forEach((g) => g.style(o));
@@ -779,6 +789,8 @@ function drawMap() {
     $("#lgc").textContent = t(currentStatus ? "legend.current" : "legend." + S.l) + (currentStatus ? "" : " · " + t("map.provisional"));
   }
   if (!S.zr || !MX) return;
+  const simOutline = simMapActive();
+  zoneBoundaryOv.forEach((line) => { if (line.style) line.style({ color: simOutline ? "#f8fafc" : "#000000", weight: simOutline ? 2.5 : 3 }); });
   Z.forEach(styleZ);
   const on = S.lvl === "rd";
   Z.forEach((z) => { if (z.lab) z.lab.show(on); });
@@ -1574,7 +1586,7 @@ function sync() {
   document.body.classList.toggle("crisis", maxS >= 12);
   $("#tdot").hidden = !(S.ok && maxS >= 8);
   if (MX) MX.theme(isDark());
-  $("#dstat").textContent = S.dstat === "seed" ? t("footer.seed") : "";
+  $("#dstat").textContent = S.dstat === "seed" ? t("footer.seed") : S.dstat === "open-data" ? t("footer.openData") : "";
   $("#simb").style.display = !S.live && S.ok ? "flex" : "none";
   setNh();
   livePill();
@@ -1601,7 +1613,7 @@ function home() {
     [Z.filter((z) => z.imr >= 4).length, "kpi.p1"]
   ];
   $("#kpis").innerHTML = cells.map(([v, key]) => `<div class="clay kpi card"><b>${v}</b><span class="mu">${esc(t(key))}</span></div>`).join("");
-  $("#home-data-note").hidden = S.dstat === "final";
+  setDataNote($("#home-data-note"));
   const st = !S.live ? t("status.sim") : S.wt ? t("home.updated", { time: hhmm(S.wt) }) : "";
   $("#now").innerHTML = `<div class="now-h"><span>${esc(t("home.now"))}</span><span>${esc(st)}</span></div>` +
     (S.ok
@@ -1682,6 +1694,24 @@ function openReport() {
       }
       if (!nsLabel.value.trim()) { toast(t("his.needSource")); nsLabel.focus(); return; }
       const rec = { d, t: nt.value, z: nz.value, p: np.value.trim() || "—", l: nl.value, v: nv.value.trim() || "—", sourceLabel: nsLabel.value.trim(), sourceUrl: source.href };
+      // Logged-in users submit to the moderated shared history; local storage is only a fallback.
+      if (S.session && S.session.access_token) {
+        ns.disabled = true;
+        try {
+          const result = await historyApi({ action: "submit", report: rec });
+          if (result.ok) {
+            closeMod();
+            toast(t("his.submitted"));
+            return;
+          }
+          console.warn("History report was rejected", result.code);
+          if (result.code === "invalid_report") { toast(t("his.submitInvalid")); return; }
+        } catch (error) {
+          console.warn("History report could not be submitted", error);
+        } finally {
+          ns.disabled = false;
+        }
+      }
       H.push(rec);
       try { localStorage.setItem("rcr_h", JSON.stringify(H)); }
       catch (error) {
@@ -1703,6 +1733,84 @@ function openReport() {
       field(t("his.source"), nsUrl)
     ]);
     box.append(h, form, el("div", { className: "mact" }, [nc, ns]));
+  });
+}
+
+/* ---------- moderated shared history ---------- */
+async function historyApi(body) {
+  const response = await fetch(CFG.HISTORY_ENDPOINT || "/api/history-report", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Authorization": "Bearer " + S.session.access_token },
+    body: JSON.stringify(body)
+  });
+  let result = {};
+  try { result = await response.json(); } catch (e) { result = { ok: false, code: "invalid_response" }; }
+  return Object.assign({ status: response.status }, result);
+}
+// Admins (server-side allowlist) see a "reports to review" button in the History view.
+async function refreshReviewButton() {
+  const button = $("#hreview");
+  if (!button) return;
+  if (!S.session || !S.session.access_token) { button.hidden = true; return; }
+  try {
+    const result = await historyApi({ action: "list" });
+    S.pendingReports = result.ok ? result.reports || [] : [];
+    button.hidden = !result.ok;
+    button.textContent = t("his.review", { n: S.pendingReports.length });
+  } catch (e) {
+    button.hidden = true;
+  }
+}
+function openReview() {
+  show((box) => {
+    const list = el("div", { className: "review-list" });
+    const render = () => {
+      list.replaceChildren();
+      if (!S.pendingReports.length) {
+        list.append(el("p", { className: "mu", textContent: t("his.reviewEmpty") }));
+        return;
+      }
+      S.pendingReports.forEach((r) => {
+        const approve = el("button", { type: "button", className: "btn", textContent: t("his.approve") });
+        const reject = el("button", { type: "button", className: "btn ghost", textContent: t("his.reject") });
+        const decide = async (decision) => {
+          approve.disabled = reject.disabled = true;
+          try {
+            const result = await historyApi({ action: "review", id: r.id, decision });
+            if (!result.ok) throw new Error(result.code || "review_failed");
+            S.pendingReports = S.pendingReports.filter((x) => x.id !== r.id);
+            toast(t(decision === "approve" ? "his.approved" : "his.rejected"));
+            render();
+            refreshReviewButton();
+            if (decision === "approve") loadSharedHistory();
+          } catch (error) {
+            console.warn("Review failed", error);
+            toast(t("his.reviewError"));
+            approve.disabled = reject.disabled = false;
+          }
+        };
+        approve.onclick = () => decide("approve");
+        reject.onclick = () => decide("reject");
+        let source = null;
+        try {
+          const url = new URL(r.source_url);
+          if (url.protocol === "https:" || url.protocol === "http:") {
+            source = el("a", { href: url.href, target: "_blank", rel: "noopener noreferrer", textContent: r.source_label || url.hostname });
+          }
+        } catch (e) { source = null; }
+        list.append(el("div", { className: "clay card review-item" }, [
+          el("b", { textContent: `${fd(r.date_declenchement)} · ${r.type_risque} · ${r.zone} · ${lvLabel(r.niveau_alerte)}` }),
+          el("p", { className: "mu small", textContent: `${t("his.peak")} : ${r.pic} — ${t("his.actions")} : ${r.interventions_effectuees}` }),
+          el("p", { className: "mu small", textContent: `${t("his.submittedBy")} ${r.user_email || "—"}` }),
+          source ? el("p", { className: "small" }, [source]) : el("span"),
+          el("div", { className: "mact" }, [reject, approve])
+        ]));
+      });
+    };
+    render();
+    const close = el("button", { type: "button", className: "btn ghost", textContent: t("fiche.close") });
+    close.onclick = closeMod;
+    box.append(el("h3", { textContent: t("his.reviewTitle") }), list, el("div", { className: "mact" }, [close]));
   });
 }
 
@@ -1733,7 +1841,7 @@ function renderCharts() {
   const assetEmpty = $("#asset-empty");
   const assetHint = $("#assets-hint");
   const assets = $("#ast");
-  if (S.dstat !== "final") {
+  if (S.dstat !== "final" && S.dstat !== "open-data") {
     box.hidden = true;
     assetEmpty.hidden = false;
     assetHint.hidden = true;
@@ -1823,8 +1931,15 @@ function openFiche() {
     box.append(h, pre, el("div", { className: "mact" }, [shut, print, copy]));
   });
 }
+// "open-data" = indicators computed from open data (OSM, Copernicus DEM): shown, but labelled indicative.
+function setDataNote(note) {
+  if (!note) return;
+  note.hidden = S.dstat === "final";
+  note.dataset.i18n = S.dstat === "open-data" ? "home.openDataNotice" : "home.seedNotice";
+  note.textContent = t(note.dataset.i18n);
+}
 function renderAmat() {
-  $("#ada-data-note").hidden = S.dstat === "final";
+  setDataNote($("#ada-data-note"));
   const groups = [
     ["ada.f45", "A", "ada.f45p", (z) => z.f >= 4, "#ef4444", "flood-retention"],
     ["ada.f3", "B", "ada.f3p", (z) => z.f === 3, "#f97316", "permeable-paving"],
@@ -1951,20 +2066,23 @@ async function setDashboardRole(role) {
     renderDashboard();
   }
 }
-async function setSimulationEmailPreference(enabled) {
+async function setSimulationEmailPreference(enabled, weather) {
   if (!sb || !S.session) {
     updateAuthUi();
     showAuth();
     return;
   }
-  const checkbox = $("#dashboard-email-alerts");
+  const checkbox = $(weather ? "#dashboard-weather-alerts" : "#dashboard-email-alerts");
   checkbox.disabled = true;
   try {
-    const { data, error } = await sb.auth.updateUser({ data: { simulation_alerts_opt_in: enabled } });
+    const field = weather ? "weather_alerts_opt_in" : "simulation_alerts_opt_in";
+    const { data, error } = await sb.auth.updateUser({ data: { [field]: enabled } });
     if (error) throw error;
     if (!data || !data.user) throw new Error("Supabase did not return the updated account");
     S.session.user = data.user;
-    toast(t(enabled ? "auth.emailOptInSaved" : "auth.emailOptOutSaved"));
+    toast(t(weather
+      ? (enabled ? "auth.weatherOptInSaved" : "auth.weatherOptOutSaved")
+      : (enabled ? "auth.emailOptInSaved" : "auth.emailOptOutSaved")));
   } catch (error) {
     console.error("Simulation email preference could not be saved", error);
     toast(t("auth.emailPreferenceError"));
@@ -1986,7 +2104,7 @@ async function initSupabase() {
   try {
     await new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.js";
+      s.src = "vendor/supabase.js"; // supabase-js 2.49.1, identical to the npm package build
       s.onload = resolve;
       s.onerror = () => reject(new Error("supabase"));
       document.head.appendChild(s);
@@ -2088,6 +2206,10 @@ async function initSupabase() {
       }
     }
   });
+  await loadSharedHistory();
+}
+async function loadSharedHistory() {
+  if (!sb) return;
   try {
     const { data, error } = await sb.from("historique_alertes").select("*").order("date_declenchement", { ascending: false });
     if (error) {
@@ -2163,7 +2285,8 @@ function bind() {
     }
   };
   $("#dashboard-role").onchange = (e) => { setDashboardRole(e.target.value); };
-  $("#dashboard-email-alerts").onchange = (e) => { setSimulationEmailPreference(e.target.checked); };
+  $("#dashboard-email-alerts").onchange = (e) => { setSimulationEmailPreference(e.target.checked, false); };
+  $("#dashboard-weather-alerts").onchange = (e) => { setSimulationEmailPreference(e.target.checked, true); };
   $("#dashboard-zone").onchange = (e) => { S.cz = e.target.value; notif(); renderDashboard(); };
   $("#nav-toggle").onclick = openNav;
   $("#nav-close").onclick = closeNav;
@@ -2301,22 +2424,10 @@ function bind() {
   [["#hty", "change"], ["#hzo", "change"], ["#hlv", "change"], ["#hd1", "input"], ["#hd2", "input"]].forEach(([i, ev]) => { $(i).addEventListener(ev, hist); });
   ["#f1", "#f2"].forEach((i) => { $(i).onchange = dash; });
   $("#hadd").onclick = openReport;
+  $("#hreview").onclick = openReview;
   $("#exp").onclick = openFiche;
   $$("[data-lang-select]").forEach((select) => { select.onchange = (e) => setLang(e.target.value); });
   $("#mod").onclick = (e) => { if (e.target.id === "mod") closeMod(); };
-  $("#tgb").onclick = async () => {
-    const k = $("#tgt").value.trim();
-    if (!k) return toast(t("sim.needKey"));
-    try {
-      const r = await fetch(CFG.ALERT_ENDPOINT || "/.netlify/functions/alert", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-alert-key": k },
-        body: JSON.stringify({ text: (S.live ? "" : "[SIMULATION] ") + S.msg })
-      });
-      const j = await r.json();
-      toast(j.ok ? t("sim.sent") : t("sim.refused", { reason: j.description || r.status }));
-    } catch (x) { toast(t("sim.offline")); }
-  };
   document.addEventListener("pointerdown", (e) => { if (!e.target.closest("#jbtn, #hjb")) S.run++; });
   addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;

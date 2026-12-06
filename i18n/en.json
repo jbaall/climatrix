@@ -99,7 +99,10 @@
     "emailPreferenceError": "Could not update your email preference.",
     "roleSaveError": "Could not save this dashboard selection.",
     "signOutError": "Sign out failed.",
-    "close": "Close"
+    "close": "Close",
+    "weatherAlertsOptIn": "Receive real weather alert emails",
+    "weatherOptInSaved": "Weather alert emails are on.",
+    "weatherOptOutSaved": "Weather alert emails are off."
   },
   "dashboard": {
     "title": "My dashboard",
@@ -142,7 +145,8 @@
         "title": "Municipal overview",
         "summary": "Prioritise areas using risk levels, alerts and weather forecasts."
       }
-    }
+    },
+    "openDataNotice": "Indicators computed from open data (OpenStreetMap, Copernicus DEM): indicative, not to be used alone to direct a response."
   },
   "home": {
     "badge": "Commune of Raoued · Ariana Governorate",
@@ -169,7 +173,8 @@
     "m2": "Forecast weather",
     "m2b": "Coefficient 0 to 4 from the 24 h rainfall total and the forecast maximum temperature.",
     "m3": "Alert level",
-    "m3b": "Uncalibrated indicative rules: score = class × coefficient. Results are not probabilities or official warnings."
+    "m3b": "Uncalibrated indicative rules: score = class × coefficient. Results are not probabilities or official warnings.",
+    "openDataNotice": "Indicators computed from open data (OpenStreetMap, Copernicus DEM): indicative, not field-validated."
   },
   "kpi": {
     "zones": "zones monitored",
@@ -308,7 +313,18 @@
     "authOut": "Sign out",
     "authWait": "Link sent. Open it on this device.",
     "authNeed": "Enter the municipal email",
-    "authFail": "The link could not be sent"
+    "authFail": "The link could not be sent",
+    "submitted": "Report sent: it will appear in the shared history once approved.",
+    "submitInvalid": "Report refused: check the date, zone and source.",
+    "review": "Reports to review ({n})",
+    "reviewTitle": "Reports awaiting review",
+    "reviewEmpty": "No reports awaiting review.",
+    "approve": "Approve",
+    "reject": "Reject",
+    "approved": "Report approved and published in the history.",
+    "rejected": "Report rejected.",
+    "reviewError": "The decision could not be saved.",
+    "submittedBy": "Submitted by"
   },
   "ada": {
     "title": "Spatial adaptation matrix",
@@ -405,8 +421,9 @@
   },
   "footer": {
     "main": "WebGIS & spatial decision-support system · Geomatics master’s thesis — Commune of Raoued.",
-    "map": "Basemaps: Google Maps or OpenStreetMap / CARTO / Esri · weather: Open-Meteo, refreshed automatically.",
-    "seed": "Provisional susceptibility data (to be replaced by the final GIS results). "
+    "map": "Basemaps: OpenStreetMap / CARTO / Esri · weather: Open-Meteo, refreshed automatically.",
+    "seed": "Provisional susceptibility data (to be replaced by the final GIS results). ",
+    "openData": "Susceptibility and exposure computed from open data (OpenStreetMap, Copernicus DEM), indicative. "
   },
   "drawer": {
     "floodName": "Flood susceptibility",
