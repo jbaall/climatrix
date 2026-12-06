@@ -2409,6 +2409,12 @@ function bind() {
       S.simulationEmailDeferred = false;
       N.lastSimulationAlertId = null;
     }
+    if (S.live) {
+      // Live readings can fall outside the simulator's ranges (e.g. 17 °C in winter); keep them within the sliders.
+      S.rain = Math.min(90, Math.max(0, +S.rain || 0));
+      S.temp = Math.min(47, Math.max(22, +S.temp || 22));
+      S.tmax = Math.min(47, Math.max(22, +S.tmax || S.temp));
+    }
     S.live = false;
     S.ok = true;
     S.src = src || t("wx.sim");
