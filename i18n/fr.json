@@ -62,7 +62,7 @@
     "featureWeatherText": "Consultez les prévisions en direct et les niveaux d’alerte modélisés.",
     "featureActionTitle": "Préparer des actions concrètes",
     "featureActionText": "Retrouvez des mesures d’adaptation adaptées au risque.",
-    "dataNote": "Les indicateurs de risque sont provisoires et destinés à la démonstration, pas aux décisions opérationnelles.",
+    "dataNote": "Les indicateurs de risque sont calculés à partir de données ouvertes (OpenStreetMap, Copernicus DEM) : indicatifs, ils ne remplacent pas une étude validée.",
     "welcome": "Accès sécurisé",
     "checking": "Vérification de l’accès sécurisé…",
     "login": "Connexion",
@@ -146,7 +146,9 @@
         "summary": "Priorisez les zones selon les risques, les alertes et les prévisions météo."
       }
     },
-    "openDataNotice": "Indicateurs calculés à partir de données ouvertes (OpenStreetMap, Copernicus DEM) : indicatifs, ils ne doivent pas guider seuls une intervention."
+    "openDataNotice": "Indicateurs calculés à partir de données ouvertes (OpenStreetMap, Copernicus DEM) : indicatifs, ils ne doivent pas guider seuls une intervention.",
+    "emailPrefs": "Alertes par e-mail",
+    "emailPrefsHint": "Choisissez les alertes envoyées à votre adresse."
   },
   "home": {
     "badge": "Commune de Raoued · Gouvernorat de l’Ariana",

@@ -1,4 +1,4 @@
-const CACHE = "climatrix-v12";
+const CACHE = "climatrix-v13";
 const APP_SHELL = [
   "./",
   "./index.html",

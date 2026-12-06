@@ -62,7 +62,7 @@
     "featureWeatherText": "Review live forecast values and their modeled alert levels.",
     "featureActionTitle": "Plan practical action",
     "featureActionText": "Find adaptation measures matched to the hazard and risk.",
-    "dataNote": "Risk indicators are provisional and intended for demonstration, not operational decisions.",
+    "dataNote": "Risk indicators are computed from open data (OpenStreetMap, Copernicus DEM): indicative, they do not replace a validated study.",
     "welcome": "Secure access",
     "checking": "Checking secure account access…",
     "login": "Log in",
@@ -146,7 +146,9 @@
         "summary": "Prioritise areas using risk levels, alerts and weather forecasts."
       }
     },
-    "openDataNotice": "Indicators computed from open data (OpenStreetMap, Copernicus DEM): indicative, not to be used alone to direct a response."
+    "openDataNotice": "Indicators computed from open data (OpenStreetMap, Copernicus DEM): indicative, not to be used alone to direct a response.",
+    "emailPrefs": "Email alerts",
+    "emailPrefsHint": "Choose which alerts are sent to your address."
   },
   "home": {
     "badge": "Commune of Raoued · Ariana Governorate",

@@ -40,6 +40,7 @@
     <img class="brand-mark" src="assets/climatrix-mark.png" alt="">
     <span class="brand-txt"><img class="brand-wordmark" src="assets/climatrix-wordmark.png" alt="Climatrix"><small data-i18n="nav.tagline">WebGIS · Aide à la décision</small></span>
   </button>
+  <div class="topnav" id="topnav"></div>
 
   <div class="tools">
     <button type="button" class="live" id="livep" data-st="load"><i></i><span id="livet">…</span></button>
@@ -186,14 +187,7 @@
 <section class="view" id="v-dash">
   <div class="phead">
     <div><h2 data-i18n="dashboard.title">My dashboard</h2><p class="mu" id="dashboard-email"></p></div>
-    <label class="dashboard-email-alerts dashboard-role" id="dashboard-email-alerts-wrap" hidden>
-      <input type="checkbox" id="dashboard-email-alerts">
-      <span data-i18n="auth.emailAlertsOptIn">Email me simulation alerts</span>
-    </label>
-    <label class="dashboard-email-alerts dashboard-role" id="dashboard-weather-alerts-wrap" hidden>
-      <input type="checkbox" id="dashboard-weather-alerts">
-      <span data-i18n="auth.weatherAlertsOptIn">Recevoir les alertes météo réelles par e-mail</span>
-    </label>
+    <div class="dash-filters">
     <label class="dashboard-role"><span data-i18n="dashboard.persona">Afficher comme</span>
       <select id="dashboard-role" data-i18n-aria="dashboard.persona" aria-label="Afficher comme">
         <option value="CITOYEN" data-i18n="nav.citizen">Citizen</option>
@@ -205,7 +199,21 @@
     <label class="dashboard-role" id="dashboard-zone-wrap"><span data-i18n="dashboard.yourZone">My area</span>
       <select id="dashboard-zone" data-i18n-aria="dashboard.yourZone" aria-label="My area"></select>
     </label>
+    </div>
   </div>
+  <section class="clay email-prefs" aria-labelledby="email-prefs-title">
+    <div><h3 id="email-prefs-title" data-i18n="dashboard.emailPrefs">Alertes par e-mail</h3><p class="mu small" data-i18n="dashboard.emailPrefsHint">Choisissez les alertes envoyées à votre adresse.</p></div>
+    <div class="email-prefs-list">
+      <label class="dashboard-email-alerts" id="dashboard-email-alerts-wrap" hidden>
+        <input type="checkbox" class="switch" id="dashboard-email-alerts">
+        <span data-i18n="auth.emailAlertsOptIn">Email me simulation alerts</span>
+      </label>
+      <label class="dashboard-email-alerts" id="dashboard-weather-alerts-wrap" hidden>
+        <input type="checkbox" class="switch" id="dashboard-weather-alerts">
+        <span data-i18n="auth.weatherAlertsOptIn">Recevoir les alertes météo réelles par e-mail</span>
+      </label>
+    </div>
+  </section>
   <div class="dash-hero clay">
     <div><span class="eyebrow" id="dashboard-role-label"></span><h3 id="dashboard-heading"></h3><p class="mu" id="dashboard-summary"></p><p class="mu small" data-i18n="dashboard.personaNote">Ce choix modifie uniquement la présentation du tableau de bord ; il ne donne aucun droit d’accès.</p></div>
     <div class="dash-current" id="dashboard-current"></div>
@@ -236,7 +244,7 @@
     </div>
     <div class="device-actions">
       <button type="button" class="btn" id="device-notify-toggle" data-i18n="device.enable">Activer les notifications</button>
-      <label class="sound-toggle"><input type="checkbox" id="device-notify-sound" checked><span data-i18n="device.sound">Émettre un son pour les nouvelles alertes</span></label>
+      <label class="sound-toggle"><input type="checkbox" class="switch" id="device-notify-sound" checked><span data-i18n="device.sound">Émettre un son pour les nouvelles alertes</span></label>
     </div>
   </section>
   <div class="clay pad">
@@ -293,8 +301,8 @@
     </div>
     <div class="clay pad card">
       <h3 data-i18n="sds.filter">3 · Filtre multicritère</h3>
-      <label class="ck sw"><input type="checkbox" id="f1"><span data-i18n="sds.f1">Isoler Inondation ≥ 4 ET ICU ≥ 4</span></label>
-      <label class="ck sw"><input type="checkbox" id="f2"><span data-i18n="sds.f2">Zones avec 3 équipements sensibles indicatifs ou plus</span></label>
+      <label class="ck sw"><input type="checkbox" class="switch" id="f1"><span data-i18n="sds.f1">Isoler Inondation ≥ 4 ET ICU ≥ 4</span></label>
+      <label class="ck sw"><input type="checkbox" class="switch" id="f2"><span data-i18n="sds.f2">Zones avec 3 équipements sensibles indicatifs ou plus</span></label>
       <div class="mini" id="mm"></div>
       <div id="bud" class="budget"></div>
     </div>
@@ -346,6 +354,7 @@
 </aside>
 
 <div id="phonefloat" class="phone" aria-live="polite" aria-hidden="true">
+  <button type="button" class="phone-x" id="phonex" data-i18n-aria="sim.close" aria-label="Fermer">×</button>
   <div class="scr">
     <div class="pnotch" aria-hidden="true"></div>
     <div class="pbar"><span id="phonetime">09:41 · Climatrix</span><span aria-hidden="true">▂▄▆ ◔</span></div>

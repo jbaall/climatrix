@@ -46,6 +46,7 @@ const rlLabel = (v) => {
   return pack[v] || E.FR_ALERT.rl[v] || "";
 };
 const bd = (text, color) => `<span class="badge" style="background:${color}">${text}</span>`;
+const lvBadge = (lv) => bd(esc(lvLabel(lv)), LC[lv] || "#94a3b8");
 const prioOf = (z) => (z.imr >= 4 ? "P1" : z.imr >= 3 ? "P2" : t("prio.watch"));
 
 const Z = E.ZBASE.map((z) => Object.assign({}, z, { ll: z.ll.slice() }));
@@ -130,6 +131,17 @@ function closeNav() {
   $("#nav-scrim").hidden = true;
   $("#nav-toggle").setAttribute("aria-expanded", "false");
   $("#nav-toggle").focus();
+}
+// Wide screens show the section tabs in the top bar; narrow screens keep them in the drawer.
+const NAV_INLINE = matchMedia("(min-width: 1280px)");
+function placeNav() {
+  const nav = $("nav.tabs"), slot = $("#topnav");
+  if (!nav || !slot) return;
+  if (NAV_INLINE.matches) {
+    if (nav.parentNode !== slot) { closeNav(); slot.append(nav); }
+  } else if (nav.parentNode === slot) {
+    $("#nav-drawer .nav-drawer-head").after(nav);
+  }
 }
 function trapFocus(root) {
   root.addEventListener("keydown", (e) => {
@@ -276,10 +288,10 @@ function renderDashboard() {
   $("#dashboard-data-note").textContent = t(S.dstat === "open-data" ? "dashboard.openDataNotice" : "dashboard.seedNotice");
   $("#dashboard-data-note").hidden = S.dstat === "final";
   $("#dashboard-metrics").innerHTML = metrics.map(([label, value, color]) =>
-    `<div class="clay metric card"><span class="mlab">${esc(label)}</span><b class="big" style="color:${color}">${value}</b></div>`
+    `<div class="clay metric dmetric" style="--c:${color}"><span class="mlab">${esc(label)}</span><b class="big" style="color:${color}">${value}</b></div>`
   ).join("");
   $("#dashboard-table").innerHTML = `<thead><tr><th>${esc(t("wx.zone"))}</th><th>${esc(t(S.ok ? "dashboard.floodStatus" : "dashboard.metricFlood"))}</th><th>${esc(t(S.ok ? "dashboard.heatStatus" : "dashboard.metricHeat"))}</th><th>${esc(t("wx.level"))}</th><th>${esc(t("drawer.score"))}</th></tr></thead><tbody>${visible.map(({ z, g }) =>
-    `<tr><td><button type="button" class="zl-link" data-z="${esc(z.id)}">${esc(z.n)}</button></td><td>${S.ok ? esc(lvLabel(E.layerLevel(z, "f", S.rain, alertTemp()))) : z.f + "/5"}</td><td>${S.ok ? esc(lvLabel(E.layerLevel(z, "u", S.rain, alertTemp()))) : z.u + "/5"}</td><td>${S.ok ? esc(lvLabel(g.lv)) : "—"}</td><td>${S.ok ? g.s : "—"}</td></tr>`
+    `<tr><td><button type="button" class="zl-link" data-z="${esc(z.id)}">${esc(z.n)}</button></td><td>${S.ok ? lvBadge(E.layerLevel(z, "f", S.rain, alertTemp())) : z.f + "/5"}</td><td>${S.ok ? lvBadge(E.layerLevel(z, "u", S.rain, alertTemp())) : z.u + "/5"}</td><td>${S.ok ? lvBadge(g.lv) : "—"}</td><td>${S.ok ? `<div class="sbar"><b>${g.s}</b><div class="pill"><i style="width:${Math.min(100, g.s / 20 * 100)}%;background:${LC[g.lv]}"></i></div></div>` : "—"}</td></tr>`
   ).join("") || `<tr><td class="empty" colspan="5">${esc(t("ada.none"))}</td></tr>`}</tbody>`;
   $("#dashboard-table").querySelectorAll("[data-z]").forEach((button) => { button.onclick = () => goZone(button.dataset.z); });
   $("#dashboard-actions").innerHTML = `<li>${esc(built.text)}</li>`;
@@ -420,7 +432,8 @@ function labelText(z) { return z.n + " · " + labelValue(z); }
 function labelHtml(z) {
   const g = dang(z);
   const pulse = useAlertMap() && g.s >= 8 ? SONAR(g.s >= 12 ? "" : "o") : "";
-  return `<span class="glab">${pulse}<b>${esc(z.n)}</b><small>${esc(labelValue(z))}</small></span>`;
+  const quiet = useAlertMap() && !simMapActive() && S.l !== "e" && layerLevel(z, S.l) === "Normal";
+  return `<span class="glab">${pulse}<b>${esc(z.n)}</b><small${quiet ? " class=\"q\"" : ""}>${esc(labelValue(z))}</small></span>`;
 }
 
 const DARK_STYLE = [
@@ -1537,7 +1550,8 @@ async function toggleDeviceNotifications() {
 function popPhone(force) {
   const el = $("#phonefloat");
   if (!el) return;
-  const open = $("#crisis").classList.contains("on") && innerWidth > 900;
+  if (force || S.alertSig !== S.prevSig) S.phoneHidden = false;
+  const open = $("#crisis").classList.contains("on") && innerWidth > 900 && !S.phoneHidden;
   el.style.display = open ? "block" : "none";
   el.setAttribute("aria-hidden", open ? "false" : "true");
   if (open && (force || S.alertSig !== S.prevSig)) {
@@ -1821,8 +1835,10 @@ function miniSVG(dim) {
   const xs = polygons.flatMap((ring) => ring.map((p) => p[1]));
   const ys = polygons.flatMap((ring) => ring.map((p) => -p[0]));
   if (!xs.length || !ys.length) return `<div class="mu">Zones GeoJSON non chargées</div>`;
-  const x0 = Math.min(...xs) - 10, y0 = Math.min(...ys) - 10;
-  const w = Math.max(...xs) - x0 + 10, h = Math.max(...ys) - y0 + 10;
+  // Coordinates are in degrees: pad by a share of the extent, not by fixed units.
+  const pad = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) * 0.04;
+  const x0 = Math.min(...xs) - pad, y0 = Math.min(...ys) - pad;
+  const w = Math.max(...xs) - x0 + pad, h = Math.max(...ys) - y0 + pad;
   const paths = Z.map((z) => z.rings.map((poly) => {
     const ring = poly[0] || [];
     if (!ring.length) return "";
@@ -1831,7 +1847,7 @@ function miniSVG(dim) {
   }).join("")).join("");
   const labels = Z.filter((z) => z.rings.length).map((z) => {
     const c = bboxCenter(z.rings.flat(2));
-    return c ? `<text class="zl" x="${c[1]}" y="${-c[0]}" style="font-size:${Math.max(w, h) / 42}px">${esc(z.n)}</text>` : "";
+    return c ? `<text class="zl" x="${c[1]}" y="${-c[0]}" style="font-size:${Math.max(w, h) / 30}px;stroke-width:${Math.max(w, h) / 220}px">${esc(z.n)}</text>` : "";
   }).join("");
   return `<svg viewBox="${x0} ${y0} ${w} ${h}" style="--o:.85" role="img" aria-label="Zones">${paths}${labels}</svg>`;
 }
@@ -2288,6 +2304,8 @@ function bind() {
   $("#dashboard-email-alerts").onchange = (e) => { setSimulationEmailPreference(e.target.checked, false); };
   $("#dashboard-weather-alerts").onchange = (e) => { setSimulationEmailPreference(e.target.checked, true); };
   $("#dashboard-zone").onchange = (e) => { S.cz = e.target.value; notif(); renderDashboard(); };
+  placeNav();
+  NAV_INLINE.addEventListener("change", placeNav);
   $("#nav-toggle").onclick = openNav;
   $("#nav-close").onclick = closeNav;
   $("#nav-scrim").onclick = closeNav;
@@ -2399,6 +2417,7 @@ function bind() {
     else closeCrisisPanel();
   };
   $("#crx").onclick = closeCrisisPanel;
+  $("#phonex").onclick = () => { S.phoneHidden = true; S.prevSig = S.alertSig; popPhone(); };
   const simu = (src) => {
     if (S.live || S.simulationEmailSent) {
       S.simulationId = crypto.randomUUID();
