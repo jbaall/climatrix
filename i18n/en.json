@@ -419,7 +419,8 @@
     "emailNoAlert": "There is no active alert in this scenario.",
     "juryStart": "Jury tour started — touch the screen to stop it",
     "juryEnd": "Tour finished ✔",
-    "close": "Close"
+    "close": "Close",
+    "emailTooSoon": "You already received a simulation e-mail less than a minute ago. Try again in a moment."
   },
   "footer": {
     "main": "WebGIS & spatial decision-support system · Geomatics master’s thesis — Commune of Raoued.",

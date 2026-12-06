@@ -1275,7 +1275,8 @@ async function dispatchSimulationEmail() {
         }));
         return;
       }
-      const key = result.code === "sender_not_allowed" ? "sim.emailAdminOnly"
+      const key = result.code === "too_soon" ? "sim.emailTooSoon"
+        : result.code === "sender_not_allowed" ? "sim.emailAdminOnly"
         : result.code === "not_configured" ? "sim.emailNotConfigured"
           : result.code === "authentication_required" || result.code === "email_confirmation_required" ? "sim.emailLoginRequired"
           : result.code === "no_recipients" ? "sim.emailNoRecipients"
@@ -1571,8 +1572,12 @@ function setCrisis(on) {
 }
 function closeCrisisPanel() {
   setCrisis(false);
-  if (!S.live) restoreLiveWeather();
   $("#crbtn").focus();
+}
+// The only way out of a simulation: "Revenir au direct" or "Réinitialiser" (also stops the guided scenario).
+function endSimulation() {
+  S.run++;
+  restoreLiveWeather();
 }
 function livePill() {
   const p = $("#livep");
@@ -2386,8 +2391,8 @@ function bind() {
     if (z) { pick(z.id); e.target.value = z.n; } else toast(t("toast.importNone").split(":")[0]);
   };
   $("#wref").onclick = () => { toast(t("wx.refreshing")); loadWeather(); };
-  $("#simx").onclick = () => $("#p0").click();
-  $("#livep").onclick = () => { if (!S.live) $("#p0").click(); else goTab("met"); };
+  $("#simx").onclick = endSimulation;
+  $("#livep").onclick = () => { if (!S.live) setCrisis(true); else goTab("met"); };
   $("#theme").onclick = () => {
     const order = ["auto", "light", "dark"];
     const next = order[(order.indexOf(themeMode()) + 1) % 3];
@@ -2421,6 +2426,7 @@ function bind() {
   $("#crx").onclick = closeCrisisPanel;
   $("#phonex").onclick = () => { S.phoneHidden = true; S.prevSig = S.alertSig; popPhone(); };
   const simu = (src) => {
+    S.run++; // manual control takes over from a running guided scenario
     if (S.live || S.simulationEmailSent) {
       S.simulationId = crypto.randomUUID();
       S.simulationEmailSent = false;
@@ -2447,7 +2453,7 @@ function bind() {
   $("#cz").onchange = (e) => { S.cz = e.target.value; notif(); };
   $("#p60").onclick = () => { simu(); S.rain = 60; S.temp = 27; S.tmax = 27; sync(); };
   $("#p44").onclick = () => { simu(); S.temp = 44; S.tmax = 44; S.rain = 0; sync(); };
-  $("#p0").onclick = restoreLiveWeather;
+  $("#p0").onclick = endSimulation;
   [["#hty", "change"], ["#hzo", "change"], ["#hlv", "change"], ["#hd1", "input"], ["#hd2", "input"]].forEach(([i, ev]) => { $(i).addEventListener(ev, hist); });
   ["#f1", "#f2"].forEach((i) => { $(i).onchange = dash; });
   $("#hadd").onclick = openReport;
@@ -2455,10 +2461,8 @@ function bind() {
   $("#exp").onclick = openFiche;
   $$("[data-lang-select]").forEach((select) => { select.onchange = (e) => setLang(e.target.value); });
   $("#mod").onclick = (e) => { if (e.target.id === "mod") closeMod(); };
-  document.addEventListener("pointerdown", (e) => { if (!e.target.closest("#jbtn, #hjb")) S.run++; });
   addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
-    S.run++;
     if ($("#mod").classList.contains("on")) closeMod();
     else if ($("#crisis").classList.contains("on")) closeCrisisPanel();
     else if ($("#drawer").classList.contains("on")) closeD();
@@ -2500,8 +2504,7 @@ async function jury() {
     if (S.simulationId === simulationId) {
       S.simulationEmailDeferred = false;
       if (deviceAlert().lv !== "Normal") dispatchSimulationEmail();
-      setCrisis(false);
-      restoreLiveWeather();
+      if (ok()) setCrisis(false);
     }
   }
 }

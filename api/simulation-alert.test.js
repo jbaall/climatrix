@@ -197,26 +197,55 @@ test("simulation sends a background push to subscribed devices without email opt
   assert.match(pushes[0].message.body, /Mesure recommandée/);
 });
 
-test("simulation email rejects senders outside the configured allowlist", async (t) => {
+test("a non-admin sender receives the simulation email only for themselves, with no broadcast", async (t) => {
+  installEnvironment();
+  const previousFetch = global.fetch;
+  const messages = [];
+  let stamped = null;
+  let listed = false;
+  global.fetch = async (url, options = {}) => {
+    const u = String(url);
+    if (u.endsWith("/auth/v1/user")) {
+      return mockResponse({ id: "other-id", email: "other@example.com", email_confirmed_at: "2026-01-01T00:00:00Z", app_metadata: {} }, 200);
+    }
+    if (u.endsWith("/auth/v1/admin/users/other-id") && options.method === "PUT") {
+      stamped = JSON.parse(options.body);
+      return mockResponse({}, 200);
+    }
+    if (u.includes("/auth/v1/admin/users")) { listed = true; return mockResponse({ users: [] }, 200); }
+    if (u === "https://api.resend.com/emails") { messages.push(JSON.parse(options.body)); return mockResponse({ id: "email-id" }, 200); }
+    throw new Error("Unexpected request URL: " + u);
+  };
+  t.after(() => { global.fetch = previousFetch; });
+
+  const response = await invoke({ rain: 60, temp: 27, simulationId: "123e4567-e89b-42d3-a456-426614174000" });
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.body.sent, 1);
+  assert.equal(response.body.pushSent, 0);
+  assert.deepEqual(messages.map((m) => m.to), ["other@example.com"]);
+  assert.match(messages[0].text, /Vous avez lancé cette simulation/);
+  assert.equal(listed, false);
+  assert.ok(stamped && stamped.app_metadata.last_simulation_email);
+});
+
+test("a non-admin sender is limited to one simulation email per minute", async (t) => {
   installEnvironment();
   const previousFetch = global.fetch;
   let emailSent = false;
   global.fetch = async (url) => {
-    if (url.endsWith("/auth/v1/user")) {
-      return mockResponse({ id: "sender-id", email: "other@example.com", email_confirmed_at: "2026-01-01T00:00:00Z" }, 200);
+    const u = String(url);
+    if (u.endsWith("/auth/v1/user")) {
+      return mockResponse({ id: "other-id", email: "other@example.com", email_confirmed_at: "2026-01-01T00:00:00Z",
+        app_metadata: { last_simulation_email: new Date(Date.now() - 10000).toISOString() } }, 200);
     }
-    if (url === "https://api.resend.com/emails") emailSent = true;
-    throw new Error("Unexpected request URL: " + url);
+    if (u === "https://api.resend.com/emails") emailSent = true;
+    throw new Error("Unexpected request URL: " + u);
   };
   t.after(() => { global.fetch = previousFetch; });
 
-  const response = await invoke({
-    rain: 60,
-    temp: 27,
-    simulationId: "123e4567-e89b-42d3-a456-426614174000"
-  });
-  assert.equal(response.statusCode, 403);
-  assert.equal(response.body.code, "sender_not_allowed");
+  const response = await invoke({ rain: 60, temp: 27, simulationId: "123e4567-e89b-42d3-a456-426614174000" });
+  assert.equal(response.statusCode, 429);
+  assert.equal(response.body.code, "too_soon");
   assert.equal(emailSent, false);
 });
 

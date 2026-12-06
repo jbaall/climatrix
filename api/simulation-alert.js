@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const webPush = require("web-push");
 const E = require("../engine.js");
+const SELF_EMAIL_COOLDOWN_MS = 60 * 1000;
 const FR_MEASURES = require("../i18n/fr.json").measures;
 const ZONES = JSON.parse(fs.readFileSync(path.join(__dirname, "../data/zones.geojson"), "utf8"));
 
@@ -364,12 +365,23 @@ module.exports = async function simulationAlert(req, res) {
     const sender = await authResponse.json();
     if (!verified(sender)) return respond(res, 403, { ok: false, code: "email_confirmation_required" });
     const allowlist = process.env.SIMULATION_ADMIN_EMAILS.split(",").map((email) => email.trim().toLowerCase()).filter(Boolean);
-    if (!allowlist.includes(String(sender.email || "").toLowerCase())) {
-      return respond(res, 403, { ok: false, code: "sender_not_allowed" });
+    const isAdmin = allowlist.includes(String(sender.email || "").toLowerCase());
+    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!isAdmin) {
+      // Any confirmed user receives the simulation e-mail for themselves only, at most once a minute.
+      // The timestamp lives in app_metadata, which users cannot edit.
+      const last = Date.parse((sender.app_metadata || {}).last_simulation_email || "") || 0;
+      if (Date.now() - last < SELF_EMAIL_COOLDOWN_MS) return respond(res, 429, { ok: false, code: "too_soon" });
+      const stamp = await fetch(baseUrl + "/auth/v1/admin/users/" + encodeURIComponent(sender.id), {
+        method: "PUT",
+        headers: { apikey: serviceKey, Authorization: "Bearer " + serviceKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ app_metadata: { last_simulation_email: new Date().toISOString() } })
+      });
+      if (!stamp.ok) throw new Error("Could not record the simulation e-mail time (" + stamp.status + ")");
     }
-    // The operator who starts the simulation always receives the email, without needing the opt-in;
-    // other users receive it only if they confirmed their address and opted in.
-    const optedIn = await listRecipients(baseUrl, process.env.SUPABASE_SERVICE_ROLE_KEY, sender.id);
+    // The person who starts the simulation always receives the email, without needing the opt-in.
+    // Admins also reach the other users who confirmed their address and opted in, and all registered devices.
+    const optedIn = isAdmin ? await listRecipients(baseUrl, serviceKey, sender.id) : [];
     const senderEmail = String(sender.email || "").trim().toLowerCase();
     const recipients = [sender].concat(optedIn.filter((user) => String(user.email || "").trim().toLowerCase() !== senderEmail));
     const site = siteUrl();
@@ -381,7 +393,7 @@ module.exports = async function simulationAlert(req, res) {
     const zones = E.zonesFromCollection(ZONES);
     const delivery = await sendAll(recipients, scenario, zones, accountUrl.toString(), sender.id);
     let push = { sent: 0, failed: 0, configured: false, error: false };
-    try {
+    if (isAdmin) try {
       push = Object.assign(push, await sendPushNotifications(
         baseUrl, process.env.SUPABASE_SERVICE_ROLE_KEY, sender.id,
         (subscription) => pushMessage(subscription, scenario, zones, accountUrl.toString())

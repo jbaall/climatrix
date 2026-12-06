@@ -419,7 +419,8 @@
     "emailNoAlert": "Aucune alerte n’est active dans ce scénario.",
     "juryStart": "Parcours jury lancé — touchez l’écran pour l’arrêter",
     "juryEnd": "Fin du parcours ✔",
-    "close": "Fermer"
+    "close": "Fermer",
+    "emailTooSoon": "Vous avez déjà reçu un e-mail de simulation il y a moins d’une minute. Réessayez dans un instant."
   },
   "footer": {
     "main": "WebGIS & Système d’Aide à la Décision Spatiale · Mémoire de fin d’études en Géomatique — Commune de Raoued.",
