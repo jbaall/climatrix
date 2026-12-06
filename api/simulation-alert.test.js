@@ -36,7 +36,7 @@ async function invoke(body) {
   return result;
 }
 
-test("simulation email reaches only verified, opted-in recipients with ranked zones and a dashboard link", async (t) => {
+test("simulation email reaches the sender plus verified, opted-in recipients with ranked zones and a dashboard link", async (t) => {
   installEnvironment();
   const previousFetch = global.fetch;
   const messages = [];
@@ -68,10 +68,14 @@ test("simulation email reaches only verified, opted-in recipients with ranked zo
   });
   assert.equal(response.statusCode, 200);
   assert.deepEqual(response.body, {
-    ok: true, sent: 2, failed: 0, pushSent: 0, pushFailed: 0, pushConfigured: false, pushError: false
+    ok: true, sent: 3, failed: 0, pushSent: 0, pushFailed: 0, pushConfigured: false, pushError: false
   });
-  assert.equal(messages.length, 2);
-  assert.deepEqual(messages.map((message) => message.to).sort(), ["citizen@example.com", "muni@example.com"]);
+  assert.equal(messages.length, 3);
+  assert.deepEqual(messages.map((message) => message.to).sort(), ["citizen@example.com", "dispatcher@example.com", "muni@example.com"]);
+  const senderMessage = messages.find((message) => message.to === "dispatcher@example.com");
+  assert.match(senderMessage.text, /Vous avez lancé cette simulation/);
+  assert.match(senderMessage.html, /Vous avez lancé cette simulation/);
+  assert.doesNotMatch(messages.find((message) => message.to === "muni@example.com").text, /Vous avez lancé cette simulation/);
   for (const message of messages) {
     assert.match(message.subject, /^\[SIMULATION\]/);
     assert.match(message.text, /ceci n’est pas une alerte réelle/i);
@@ -103,8 +107,8 @@ test("simulation email reaches only verified, opted-in recipients with ranked zo
     simulationId: "123e4567-e89b-42d3-a456-426614174001"
   });
   assert.equal(orangeResponse.statusCode, 200);
-  const orangeMessages = messages.slice(2);
-  assert.equal(orangeMessages.length, 2);
+  const orangeMessages = messages.slice(3);
+  assert.equal(orangeMessages.length, 3);
   for (const message of orangeMessages) {
     assert.match(message.text, /Enkhilet — Inondation, Alerte Orange \(score 10\)/);
     assert.match(message.text, /Bassins de rétention paysagers/);
@@ -118,8 +122,8 @@ test("simulation email reaches only verified, opted-in recipients with ranked zo
     simulationId: "123e4567-e89b-42d3-a456-426614174002"
   });
   assert.equal(heatResponse.statusCode, 200);
-  const heatMessages = messages.slice(4);
-  assert.equal(heatMessages.length, 2);
+  const heatMessages = messages.slice(6);
+  assert.equal(heatMessages.length, 3);
   for (const message of heatMessages) {
     assert.match(message.text, /1\. Jaafar — Chaleur, Alerte Rouge \(score 20\)/);
     assert.match(message.text, /Corridors verts urbains/);
@@ -165,6 +169,9 @@ test("simulation sends a background push to subscribed devices without email opt
         auth: "push-auth-key"
       }], 200);
     }
+    if (url === "https://api.resend.com/emails") {
+      return mockResponse({ id: "email-id" }, 200);
+    }
     throw new Error("Unexpected request URL: " + url);
   };
   t.after(() => {
@@ -182,7 +189,7 @@ test("simulation sends a background push to subscribed devices without email opt
     simulationId: "123e4567-e89b-42d3-a456-426614174000"
   });
   assert.equal(response.statusCode, 200);
-  assert.equal(response.body.sent, 0);
+  assert.equal(response.body.sent, 1);
   assert.equal(response.body.pushSent, 1);
   assert.equal(pushes.length, 1);
   assert.match(pushes[0].message.title, /^\[SIMULATION\]/);

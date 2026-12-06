@@ -71,7 +71,7 @@ function adaptationPlans(alert, zones, scenario) {
   }
   return [...plans.values()];
 }
-function alertEmail(user, scenario, zones, dashboardUrl) {
+function alertEmail(user, scenario, zones, dashboardUrl, isSender) {
   const metadata = user.user_metadata || {};
   const role = ROLES.has(metadata.dashboard_role) ? metadata.dashboard_role : "CITOYEN";
   const alert = E.alertMessage({ role, zones, rain: scenario.rain, temp: scenario.temp, weatherOk: true });
@@ -95,8 +95,10 @@ function alertEmail(user, scenario, zones, dashboardUrl) {
     ])
     : ["Aucune mesure d’adaptation ciblée : le risque simulé est normal."];
   const subject = `[SIMULATION] ${ROLE_NAMES[role]} — ${alert.lv} — ${alert.h}`;
+  const senderNote = "Vous avez lancé cette simulation : voici le message reçu par les destinataires.";
   const text = [
     "SIMULATION D’ALERTE — ceci n’est pas une alerte réelle.",
+    ...(isSender ? [senderNote] : []),
     `Profil destinataire : ${ROLE_NAMES[role]}`,
     `Scénario : ${scenario.rain} mm de pluie / 24 h, ${scenario.temp} °C.`,
     "",
@@ -122,6 +124,7 @@ function alertEmail(user, scenario, zones, dashboardUrl) {
   const html = [
     "<main style=\"font-family:Arial,sans-serif;line-height:1.55;color:#172033;max-width:680px;margin:auto\">",
     "<p style=\"padding:12px;background:#fff2cc;border:1px solid #e8ba44\"><strong>SIMULATION D’ALERTE — ceci n’est pas une alerte réelle.</strong></p>",
+    isSender ? `<p><em>${escapeHtml(senderNote)}</em></p>` : "",
     `<p>Profil destinataire : <strong>${escapeHtml(ROLE_NAMES[role])}</strong></p>`,
     `<p>Scénario : ${scenario.rain} mm de pluie / 24 h, ${scenario.temp} °C.</p>`,
     `<p>${escapeHtml(alert.text)}</p>`,
@@ -181,7 +184,7 @@ async function sendEmail(email, scenarioId, userId) {
   }
   if (!response.ok) throw new Error("Email provider returned HTTP " + response.status + (result.message ? ": " + result.message : ""));
 }
-async function sendAll(recipients, scenario, zones, dashboardUrl) {
+async function sendAll(recipients, scenario, zones, dashboardUrl, senderId) {
   const results = new Array(recipients.length);
   let next = 0;
   const workers = Array.from({ length: Math.min(5, recipients.length) }, async () => {
@@ -189,7 +192,7 @@ async function sendAll(recipients, scenario, zones, dashboardUrl) {
       const index = next++;
       const user = recipients[index];
       try {
-        const message = alertEmail(user, scenario, zones, dashboardUrl);
+        const message = alertEmail(user, scenario, zones, dashboardUrl, user.id === senderId);
         await sendEmail(message, scenario.id, user.id);
         results[index] = { ok: true };
       } catch (error) {
@@ -347,7 +350,11 @@ module.exports = async function simulationAlert(req, res) {
     if (!allowlist.includes(String(sender.email || "").toLowerCase())) {
       return respond(res, 403, { ok: false, code: "sender_not_allowed" });
     }
-    const recipients = await listRecipients(baseUrl, process.env.SUPABASE_SERVICE_ROLE_KEY, sender.id);
+    // The operator who starts the simulation always receives the email, without needing the opt-in;
+    // other users receive it only if they confirmed their address and opted in.
+    const optedIn = await listRecipients(baseUrl, process.env.SUPABASE_SERVICE_ROLE_KEY, sender.id);
+    const senderEmail = String(sender.email || "").trim().toLowerCase();
+    const recipients = [sender].concat(optedIn.filter((user) => String(user.email || "").trim().toLowerCase() !== senderEmail));
     const site = siteUrl();
     const accountUrl = new URL("/", site);
     accountUrl.searchParams.set("open", "dashboard");
@@ -355,7 +362,7 @@ module.exports = async function simulationAlert(req, res) {
     accountUrl.searchParams.set("rain", String(scenario.rain));
     accountUrl.searchParams.set("temp", String(scenario.temp));
     const zones = E.zonesFromCollection(ZONES);
-    const delivery = await sendAll(recipients, scenario, zones, accountUrl.toString());
+    const delivery = await sendAll(recipients, scenario, zones, accountUrl.toString(), sender.id);
     let push = { sent: 0, failed: 0, configured: false, error: false };
     try {
       push = Object.assign(push, await sendPushNotifications(

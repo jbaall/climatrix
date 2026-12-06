@@ -234,7 +234,8 @@
     "u": "Intensité de l’îlot de chaleur",
     "m": "IMR arrondi (0,55·Inond.+0,45·ICU)",
     "current": "Niveau d’alerte calculé à partir de la météo prévue",
-    "e": "Comptages indicatifs par zone uniquement ; aucun point d’équipement géolocalisé n’est affiché."
+    "e": "Comptages indicatifs par zone uniquement ; aucun point d’équipement géolocalisé n’est affiché.",
+    "sim": "Simulation : score de risque simulé, du plus élevé (rouge foncé) au plus faible (vert clair) · #1 = zone la plus exposée"
   },
   "tip": {
     "meta": "Inond. {f}/5 · ICU {u}/5"

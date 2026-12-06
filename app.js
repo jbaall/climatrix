@@ -288,7 +288,30 @@ const col = (z, l) => l == "f" ? RC[z.f] : l == "u" ? RC[z.u] : l == "m" ? RC[Ma
 const val = (z, l) => l == "f" ? z.f : l == "u" ? z.u : l == "m" ? z.imr : z.sc;
 const layerLevel = (z, l) => E.layerLevel(z, l, S.rain, alertTemp());
 const useAlertMap = () => S.ok && S.mapMode === "alerts";
-const mapCol = (z, l) => useAlertMap() && l !== "e" ? LC[layerLevel(z, l)] : col(z, l);
+// During a simulation the map colours zones by simulated risk score (dark red = highest, light green = lowest)
+// and labels them with their rank. Bands follow the alert thresholds (12 red, 8 orange, 6 yellow).
+const SIM_RAMP = ["#7f1d1d", "#b91c1c", "#ef4444", "#f97316", "#facc15", "#a3e635", "#bbf7d0"];
+const SIM_BANDS = [20, 16, 12, 8, 6, 3, 0];
+const SIM_BAND_LABELS = ["20", "16–19", "12–15", "8–11", "6–7", "3–5", "0–2"];
+const simColor = (score) => SIM_RAMP[SIM_BANDS.findIndex((min) => score >= min)];
+const simMapActive = () => !S.live && S.ok && S.l !== "e";
+function simLayerScore(z) {
+  const g = dang(z);
+  return S.l === "f" ? g.fs : S.l === "u" ? g.hs : g.s;
+}
+function simRanks() {
+  const rows = Z.map((z) => ({ z, s: simLayerScore(z), tie: S.l === "f" ? z.f : S.l === "u" ? z.u : (+z.imr || 0) }))
+    .sort((a, b) => b.s - a.s || b.tie - a.tie);
+  const out = {};
+  rows.forEach((row, i) => {
+    const prev = rows[i - 1];
+    const rank = prev && prev.s === row.s && prev.tie === row.tie ? out[prev.z.id].rank : i;
+    out[row.z.id] = { rank, color: simColor(row.s), level: E.level(row.s) };
+  });
+  return out;
+}
+const mapCol = (z, l) => simMapActive() ? simRanks()[z.id].color
+  : useAlertMap() && l !== "e" ? LC[layerLevel(z, l)] : col(z, l);
 const ll = (c) => ({ lat: c[0], lng: c[1] });
 function bboxOf(pts) {
   const b = { s: 90, w: 180, n: -90, e: -180 };
@@ -379,6 +402,10 @@ function setRasterNote(state) {
 }
 function labelValue(z) {
   if (S.l === "e") return z.sc + " " + t("map.equip");
+  if (simMapActive()) {
+    const r = simRanks()[z.id];
+    return "#" + (r.rank + 1) + " · " + lvLabel(r.level);
+  }
   if (useAlertMap()) return lvLabel(layerLevel(z, S.l));
   if (S.l === "m") return "IMR " + fr(z.imr);
   return (S.l === "f" ? t("map.floodShort") : t("map.uhiShort")) + " " + val(z, S.l) + "/5";
@@ -620,10 +647,12 @@ function styleZ(z) {
   if (!z.pgs) return;
   const sel = S.sel === z.id;
   const dim = S.sel && !sel;
-  const rasterMode = RASTER_ACTIVE && MX && MX.kind === "osm" && S.l !== "e";
+  const sim = simMapActive();
+  const rasterMode = !sim && RASTER_ACTIVE && MX && MX.kind === "osm" && S.l !== "e";
   const o = {
     fill: mapCol(z, S.l),
-    fo: rasterMode ? 0.02 : (sel ? Math.min(0.35, S.op * 1.2) : z.hov ? Math.min(0.3, S.op * 1.1) : S.op * (dim ? 0.55 : 1)),
+    fo: sim ? (sel || z.hov ? 0.8 : dim ? 0.4 : 0.65)
+      : rasterMode ? 0.02 : (sel ? Math.min(0.35, S.op * 1.2) : z.hov ? Math.min(0.3, S.op * 1.1) : S.op * (dim ? 0.55 : 1)),
     sw: sel ? 1.2 : 0.8,
     so: sel || z.hov ? 0.75 : 0.5,
     sc: "#000000",
@@ -738,12 +767,17 @@ function drawMap() {
     ? "🌡 " + fr(S.temp.toFixed(0)) + " °C · 💨 " + (S.wind == null ? t("wx.nd") : S.wind + " km/h") + " · 🌧 " + fr(S.rain) + " mm<br><span class=\"mu\">" + esc(t("map.alertMax")) + " : </span>" + bd(esc(lvLabel(top.g.lv)), LC[top.g.lv])
     : "<span class=\"mu\">" + esc(t("map.wxNA")) + "</span>";
   const currentStatus = useAlertMap() && S.l !== "e";
-  $("#lg").innerHTML = S.l === "e"
-    ? "<div style='background:#bae6fd'>" + esc(t("map.few")) + "</div><div style='background:#38bdf8'>" + esc(t("map.mid")) + "</div><div style='background:#0369a1;color:#fff'>" + esc(t("map.many")) + "</div>"
-    : currentStatus
-      ? ["Normal", "Vigilance Jaune", "Alerte Orange", "Alerte Rouge"].map((level) => `<div style="background:${LC[level]}">${esc(lvLabel(level))}</div>`).join("")
-      : [1, 2, 3, 4, 5].map((i) => `<div style="background:${RC[i]}">${i}</div>`).join("");
-  $("#lgc").textContent = t(currentStatus ? "legend.current" : "legend." + S.l) + (currentStatus ? "" : " · " + t("map.provisional"));
+  if (simMapActive()) {
+    $("#lg").innerHTML = SIM_RAMP.map((c, i) => `<div style="background:${c};color:${i < 3 ? "#fff" : "#1f2937"}">${SIM_BAND_LABELS[i]}</div>`).join("");
+    $("#lgc").textContent = t("legend.sim");
+  } else {
+    $("#lg").innerHTML = S.l === "e"
+      ? "<div style='background:#bae6fd'>" + esc(t("map.few")) + "</div><div style='background:#38bdf8'>" + esc(t("map.mid")) + "</div><div style='background:#0369a1;color:#fff'>" + esc(t("map.many")) + "</div>"
+      : currentStatus
+        ? ["Normal", "Vigilance Jaune", "Alerte Orange", "Alerte Rouge"].map((level) => `<div style="background:${LC[level]}">${esc(lvLabel(level))}</div>`).join("")
+        : [1, 2, 3, 4, 5].map((i) => `<div style="background:${RC[i]}">${i}</div>`).join("");
+    $("#lgc").textContent = t(currentStatus ? "legend.current" : "legend." + S.l) + (currentStatus ? "" : " · " + t("map.provisional"));
+  }
   if (!S.zr || !MX) return;
   Z.forEach(styleZ);
   const on = S.lvl === "rd";
@@ -1353,20 +1387,39 @@ function playDeviceSound() {
     .then(() => { if (N.audio && N.audio.state === "running") playDeviceTones(); })
     .catch((e) => { console.warn("Simulation alarm sound unavailable", e); toast(t("device.soundError")); });
 }
+const ALARM_SECONDS = 5;
+// Emergency-siren alarm: a rising/falling wail (650 → 1350 Hz, one cycle per second) for 5 seconds.
 function playDeviceTones() {
-  const start = N.audio.currentTime;
-  [[660, 0], [880, 0.22], [660, 0.44], [880, 0.66], [660, 0.88], [880, 1.1]].forEach(([frequency, offset]) => {
-    const oscillator = N.audio.createOscillator();
-    const gain = N.audio.createGain();
-    const at = start + offset;
-    oscillator.frequency.value = frequency;
-    gain.gain.setValueAtTime(0.0001, at);
-    gain.gain.exponentialRampToValueAtTime(0.12, at + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.2);
-    oscillator.connect(gain);
-    gain.connect(N.audio.destination);
-    oscillator.start(at);
-    oscillator.stop(at + 0.21);
+  const ctx = N.audio;
+  if (N.alarmNodes) N.alarmNodes.forEach((node) => { try { node.stop(); } catch (e) {} });
+  const start = ctx.currentTime + 0.05;
+  const end = start + ALARM_SECONDS;
+  const master = ctx.createGain();
+  const filter = ctx.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.frequency.value = 3200;
+  master.gain.setValueAtTime(0.0001, start);
+  master.gain.exponentialRampToValueAtTime(0.2, start + 0.08);
+  master.gain.setValueAtTime(0.2, end - 0.2);
+  master.gain.exponentialRampToValueAtTime(0.0001, end);
+  filter.connect(master);
+  master.connect(ctx.destination);
+  N.alarmNodes = [["sawtooth", 1, 0.6], ["square", 0.5, 0.25]].map(([type, ratio, level]) => {
+    const oscillator = ctx.createOscillator();
+    const voice = ctx.createGain();
+    oscillator.type = type;
+    voice.gain.value = level;
+    for (let cycle = 0; cycle < ALARM_SECONDS; cycle++) {
+      const at = start + cycle;
+      oscillator.frequency.setValueAtTime(650 * ratio, at);
+      oscillator.frequency.linearRampToValueAtTime(1350 * ratio, at + 0.5);
+      oscillator.frequency.linearRampToValueAtTime(650 * ratio, at + 1);
+    }
+    oscillator.connect(voice);
+    voice.connect(filter);
+    oscillator.start(start);
+    oscillator.stop(end + 0.02);
+    return oscillator;
   });
 }
 async function registerClimatrixServiceWorker() {

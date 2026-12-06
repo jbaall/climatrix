@@ -234,7 +234,8 @@
     "u": "Urban heat-island intensity",
     "m": "Rounded IMR (0.55·flood + 0.45·UHI)",
     "current": "Alert level calculated from the weather forecast",
-    "e": "Indicative zone counts only; no geolocated facility markers are shown."
+    "e": "Indicative zone counts only; no geolocated facility markers are shown.",
+    "sim": "Simulation: simulated risk score, from highest (dark red) to lowest (light green) · #1 = most exposed zone"
   },
   "tip": {
     "meta": "Flood {f}/5 · UHI {u}/5"
